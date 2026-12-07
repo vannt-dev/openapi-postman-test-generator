@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 - 2026-12-07
+
+- OpenAPI 3.2: the `query` operation and the methods under `additionalOperations` (COPY, PURGE and the like) get requests, tests, coverage and `diff` entries, sent with their own method. A 3.2 document is read with its references resolved but is not validated against a schema (Swagger Parser has none for 3.2 yet), and `generate` says so in a warning. In Bruno output such a method is written as `http { method: QUERY ... }`.
+- `--safe` now leaves out every method that may change data besides DELETE as well: only GET, HEAD, OPTIONS, TRACE, QUERY, SEARCH, PROPFIND and REPORT are kept next to POST, PUT and PATCH, so a COPY, MOVE or PURGE under `additionalOperations` is skipped and listed in the coverage as left out in safe mode.
+- `--negative` adds three variants where the document allows them: a request without its required body (expects a 4xx), a body sent as `text/plain` when the operation does not accept it (expects 415) and, for methods that do not write (GET, HEAD, QUERY and the like), an `Accept` the operation cannot answer (expects 406). Swagger 2.0 `consumes` and `produces` count too. **Behaviour change:** a collection generated with `--negative` (or the Action's `negative: true`) now carries these requests, so a server that ignores `Content-Type` or `Accept` fails them; the earlier `#negative-<n>` item ids are kept. A plan in the config or from AI can ask for them as `missing_body`, `unsupported_content_type` and `unacceptable_accept`.
+
 ## 0.12.0 - 2026-11-26
 
 - `generate --format v3` writes the collection as a Postman Collection v3 folder (the YAML files of Postman v12: `.resources/definition.yaml` and one `<name>.request.yaml` per request, in order), checked against the published v3.0.0 schema. Run it with the Postman CLI (`postman collection run <folder>`); Newman runs only v2.1, so `--run` with `--format v3` is refused. `--out` is then a folder (default `generated/api.collection`); writing again into a v3 folder replaces its request and definition files. The default output is still v2.1.
