@@ -24,6 +24,12 @@ async function main() {
         return;
       }
       if (request.method === 'GET' && request.url === '/orders') {
+        // the orders come only as JSON (the --negative Accept variant)
+        if (!/json|\*\/\*/.test(request.headers.accept || '*/*')) {
+          response.writeHead(406);
+          response.end();
+          return;
+        }
         seen.push({ orders: request.headers.authorization || null });
         const allowed = request.headers.authorization === 'Bearer tok-123';
         response.writeHead(allowed ? 200 : 401);
@@ -68,7 +74,7 @@ async function main() {
       envVars: { oauth_clientId: 'my-client', oauth_clientSecret: 's3cret' },
     });
     assert.equal(result.failures, 0, 'the token is fetched and accepted');
-    assert.equal(result.requests, 3, 'token, listOrders, and listOrders without credentials');
+    assert.equal(result.requests, 4, 'token, listOrders, listOrders without credentials and with an Accept it cannot meet');
     assert.deepEqual(seen[0], {
       token: { grant_type: 'client_credentials', client_id: 'my-client', client_secret: 's3cret', scope: 'orders:read' },
       type: 'application/x-www-form-urlencoded',

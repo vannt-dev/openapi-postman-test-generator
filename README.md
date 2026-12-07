@@ -31,7 +31,7 @@ The core generator is deterministic. An optional AI planner uses structured mode
 - Synthesized examples are checked against supported type, numeric, string, array, object, and composition constraints. Unsupported synthesis or conflicting constraints produce an error; provide a valid explicit example for complex patterns, formats, or uniqueness constraints. This is a bounded generator, not a complete JSON Schema validator.
 - CRUD-oriented ordering with configurable operation order
 - Identifier extraction and target substitution between dependent requests
-- Optional missing-field, invalid-enum, boundary, and unauthorized cases
+- Optional missing-field, invalid-enum, boundary, and unauthorized cases, plus missing-body, unsupported Content-Type (415) and unacceptable Accept (406) cases
 - Named environment profiles and JSON/CSV iteration data
 - Safe mode that excludes `DELETE` operations and the custom methods of OpenAPI 3.2 that may change data
 - A tag filter (`--tag`, `--exclude-tag`) to generate the tests of a part of the API
@@ -112,6 +112,21 @@ node dist/index.js generate \
   --safe \
   --config ./examples/openapi-postman.config.yaml
 ```
+
+`--negative` (or `includeNegative: true`) adds, for each operation, variants of its request that a server
+should reject: a required body field or parameter left out, a value outside its enum or its bounds, no
+credentials, and three about how HTTP frames the request:
+
+| Variant | When | Expected |
+| --- | --- | --- |
+| missing request body | the body is required (`requestBody.required: true`, a required `in: body` parameter) | any 4xx |
+| unsupported Content-Type | the body is sent as raw text and its media types (`requestBody.content`, `consumes`) have no `*/*`; the same body goes with `text/plain`, or `application/xml` or `application/octet-stream` when that one is declared | 415 |
+| unacceptable Accept | a method that does not change data (`GET`, `HEAD`, `OPTIONS`, `QUERY`, ...), so a write is never repeated; a success response declares its media types (`content`, or `produces` with a response schema) and they have no `*/*`; the request asks for `application/x-unacceptable`, or `text/x-unacceptable` when `application/*` is declared | 406 |
+
+A 415 or 406 the document lists counts as covered. A server that ignores `Accept` or `Content-Type` fails
+those checks: either make it answer as HTTP says, or plan the negative cases you want with
+`negativeScenarios` (kinds `missing_required`, `invalid_enum`, `boundary`, `unauthorized`, `missing_body`,
+`unsupported_content_type`, `unacceptable_accept`), which replaces the generic list.
 
 A request body with several named examples (`content.<type>.examples`) is sent with the first one. To
 send every one, add `--examples` (or `requestExamples: true` in the configuration): each further example

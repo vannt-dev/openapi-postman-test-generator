@@ -178,7 +178,13 @@ export interface VariableMapping {
 export interface NegativeScenario {
   operationId: string;
   name: string;
-  kind: 'missing_required' | 'boundary' | 'invalid_enum' | 'unauthorized';
+  kind: 'missing_required' | 'boundary' | 'invalid_enum' | 'unauthorized'
+    /** No request body where the operation requires one: any 4xx. */
+    | 'missing_body'
+    /** The body sent with a Content-Type the operation does not accept: 415. */
+    | 'unsupported_content_type'
+    /** An Accept header none of the operation's response types meets: 406. */
+    | 'unacceptable_accept';
   field?: string | null;
 }
 

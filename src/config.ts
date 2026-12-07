@@ -14,7 +14,7 @@ const variableMappingSchema = z.object({
 const negativeScenarioSchema = z.object({
   operationId: z.string().min(1),
   name: z.string().min(1),
-  kind: z.enum(['missing_required', 'boundary', 'invalid_enum', 'unauthorized']),
+  kind: z.enum(['missing_required', 'boundary', 'invalid_enum', 'unauthorized', 'missing_body', 'unsupported_content_type', 'unacceptable_accept']),
   field: z.string().min(1).nullable().optional(),
 }).strict();
 

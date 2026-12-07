@@ -13,7 +13,7 @@ export const AgentPlanSchema = z.object({
   negativeScenarios: z.array(z.object({
     operationId: z.string(),
     name: z.string(),
-    kind: z.enum(['missing_required', 'boundary', 'invalid_enum', 'unauthorized']),
+    kind: z.enum(['missing_required', 'boundary', 'invalid_enum', 'unauthorized', 'missing_body', 'unsupported_content_type', 'unacceptable_accept']),
     field: z.string().nullable(),
   })),
   warnings: z.array(z.string()),
@@ -48,7 +48,7 @@ export const AGENT_PLAN_JSON_SCHEMA = {
         properties: {
           operationId: { type: 'string' },
           name: { type: 'string' },
-          kind: { enum: ['missing_required', 'boundary', 'invalid_enum', 'unauthorized'] },
+          kind: { enum: ['missing_required', 'boundary', 'invalid_enum', 'unauthorized', 'missing_body', 'unsupported_content_type', 'unacceptable_accept'] },
           field: { type: ['string', 'null'] },
         },
       },

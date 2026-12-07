@@ -25,6 +25,9 @@ async function main() {
         response.writeHead(status, { 'Content-Type': 'application/json' });
         response.end(value === undefined ? '' : JSON.stringify(value));
       };
+      // JSON only, both ways (the --negative Accept and Content-Type variants)
+      if (!/json|\*\/\*/.test(request.headers.accept || '*/*')) return reply(406);
+      if (body && !/json/.test(request.headers['content-type'] || '')) return reply(415);
       if (request.method === 'GET' && request.url === '/health') return reply(200, { up: true });
       if (request.method === 'GET' && request.url === '/pets') return reply(200, []);
       if (request.method === 'POST' && request.url === '/pets') {
@@ -64,7 +67,8 @@ async function main() {
     assert.deepEqual(results, { createPet: 'passed', listPets: 'passed', getStats: 'failed', getPet: 'passed', deletePet: 'left out' });
     const stats = report.byOperation.find(entry => entry.operationId === 'getStats');
     assert.deepEqual(stats.responses, [{ status: '200', result: 'planned only' }]);
-    assert.deepEqual(stats.undocumented, ['500']);
+    // 406: the answer to the --negative Accept variant, which the document does not list
+    assert.deepEqual(stats.undocumented, ['406', '500']);
     assert.ok(stats.failures.some(failure => /Status code is successful/.test(failure.check)));
     const create = report.byOperation.find(entry => entry.operationId === 'createPet');
     assert.deepEqual(create.responses, [{ status: '201', result: 'passed' }, { status: '400', result: 'passed' }]);
