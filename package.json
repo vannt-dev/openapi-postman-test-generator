@@ -39,7 +39,7 @@
     "dev": "ts-node src/index.ts",
     "generate": "node dist/index.js",
     "lint": "eslint . && tsc --noEmit",
-    "test:smoke": "node test/smoke.js && node test/advanced.js && node test/regression.js && node test/workflow.js && node test/ai-providers.js && node test/windows-command.js && node test/diff.js && node test/exporters.js && node test/tags-coverage-oauth.js && node test/response-headers.js && node test/run-coverage.js && node test/examples.js && node test/postman-v3.js",
+    "test:smoke": "node test/smoke.js && node test/advanced.js && node test/regression.js && node test/workflow.js && node test/ai-providers.js && node test/windows-command.js && node test/diff.js && node test/exporters.js && node test/tags-coverage-oauth.js && node test/response-headers.js && node test/run-coverage.js && node test/examples.js && node test/postman-v3.js && node test/openapi32.js",
     "test:e2e": "node test/e2e.js && node test/e2e-workflow.js && node test/e2e-oauth.js && node test/e2e-headers.js && node test/e2e-run-coverage.js && node test/runner-windows.js",
     "test:package": "node test/package.js",
     "test": "npm run build && npm run test:smoke && npm run test:e2e",
@@ -48,6 +48,7 @@
     "diagrams": "npx -y @mermaid-js/mermaid-cli@latest -i docs/diagrams/overview.mmd -c docs/diagrams/mermaid.config.json -b transparent -t default -o docs/diagrams/overview-light.svg && npx -y @mermaid-js/mermaid-cli@latest -i docs/diagrams/overview.mmd -c docs/diagrams/mermaid.config.json -b transparent -t dark -o docs/diagrams/overview-dark.svg"
   },
   "dependencies": {
+    "@apidevtools/json-schema-ref-parser": "^16.1.1",
     "@apidevtools/swagger-parser": "^13.0.0",
     "js-yaml": "^5.5.0",
     "openai": "^7.47.0",

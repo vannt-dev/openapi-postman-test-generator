@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import * as fs from 'fs';
 import * as path from 'path';
-import SwaggerParser from '@apidevtools/swagger-parser';
 import { planWithProviders } from './ai';
 import { loadProjectConfig } from './config';
 import { diffSpecs, formatSpecDiff } from './diff';
@@ -11,6 +10,7 @@ import { toPostmanV3Environment, toPostmanV3Files } from './exporters/postman-v3
 import { OpenApiPostmanGenerator } from './generator';
 import { formatRunCoverage, formatRunCoverageMarkdown, runCoverage } from './run-coverage';
 import { runCollection } from './runner';
+import { loadSpec } from './spec';
 import { AgentPlan, CoverageReport, OpenApiSpec, PostmanCollection, PostmanEnvironment, PostmanItem, ProjectConfig } from './types';
 
 type Flags = Record<string, string | boolean | string[]>;
@@ -171,7 +171,8 @@ async function generate(flags: Flags): Promise<{ collection: string; environment
   const profileName = stringFlag(flags, 'profile');
   const profile = profileName ? config.profiles?.[profileName] : undefined;
   if (profileName && !profile) throw new Error(`Unknown config profile: ${profileName}`);
-  const spec = await SwaggerParser.validate(specLocation) as unknown as OpenApiSpec;
+  const { spec, warnings: specWarnings } = await loadSpec<OpenApiSpec>(specLocation);
+  for (const warning of specWarnings) console.warn(`Warning: ${warning}`);
   let agentPlan: AgentPlan | undefined;
   if (flags.ai) {
     const aiConfig = config.ai || {};
@@ -347,9 +348,8 @@ async function diff(flags: Flags): Promise<void> {
   if (!oldLocation || !newLocation) throw new Error('--old and --new are required');
   const format = stringFlag(flags, 'format') || 'text';
   if (format !== 'text' && format !== 'json') throw new Error('--format must be text or json');
-  // Two parser instances: one shared instance keeps the first document's references.
-  const oldSpec = await new SwaggerParser().validate(oldLocation);
-  const newSpec = await new SwaggerParser().validate(newLocation);
+  // loadSpec uses a parser instance per document: a shared one keeps the first document's references.
+  const [oldSpec, newSpec] = [(await loadSpec(oldLocation)).spec, (await loadSpec(newLocation)).spec];
   const result = diffSpecs(oldSpec, newSpec);
   console.log(format === 'json' ? JSON.stringify(result, null, 2) : formatSpecDiff(result));
   // A non-zero exit lets a pipeline stop a release that would break clients.

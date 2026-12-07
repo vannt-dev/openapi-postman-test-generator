@@ -2,10 +2,13 @@
  * Compares two versions of an API description and says which differences can
  * break an existing client.
  *
- * Both documents are expected dereferenced, as `SwaggerParser.validate`
- * returns them. Swagger 2.0 and OpenAPI 3.x are read into one shape first, so
- * a 2.0 document can be compared with the 3.x one that replaced it.
+ * Both documents are expected dereferenced, as `loadSpec` returns them.
+ * Swagger 2.0 and OpenAPI 3.x are read into one shape first, so a 2.0
+ * document can be compared with the 3.x one that replaced it.
  */
+
+import { pathItemOperations } from './spec';
+import type { PathItem } from './types';
 
 export type ChangeSeverity = 'breaking' | 'non-breaking';
 
@@ -62,7 +65,8 @@ interface NormalizedOperation {
   responses: Map<string, NormalizedResponse>;
 }
 
-const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+// with OpenAPI 3.2's query and, through pathItemOperations, its additionalOperations
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 // Nested deeper than this, a schema is a recursive one being walked in circles.
 const MAX_SCHEMA_DEPTH = 24;
 
@@ -186,9 +190,9 @@ function operationsOf(spec: Node): Map<string, NormalizedOperation> {
   const operations = new Map<string, NormalizedOperation>();
   for (const [path, rawItem] of Object.entries(nodeOf(spec.paths))) {
     const pathItem = nodeOf(rawItem);
-    for (const method of METHODS) {
-      if (!isNode(pathItem[method])) continue;
-      operations.set(`${method} ${pathKey(path)}`, normalizeOperation(spec, path, method, pathItem, pathItem[method]));
+    for (const { method: sent, operation } of pathItemOperations(pathItem as PathItem, METHODS)) {
+      const method = sent.toLowerCase();
+      operations.set(`${method} ${pathKey(path)}`, normalizeOperation(spec, path, method, pathItem, operation as unknown as Node));
     }
   }
   return operations;

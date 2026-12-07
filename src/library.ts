@@ -10,6 +10,8 @@ export { postmanV3FileName, toPostmanV3Collection, toPostmanV3Environment, toPos
 export type { PostmanV3Collection, PostmanV3File, PostmanV3Item, PostmanV3Request } from './exporters/postman-v3';
 export { OpenApiPostmanGenerator, SwaggerToPostmanGenerator } from './generator';
 export { processNewmanReport, runCollection } from './runner';
+export { loadSpec, pathItemOperations } from './spec';
+export type { LoadedSpec, PathItemOperation } from './spec';
 export { documentedStatus, formatRunCoverage, formatRunCoverageMarkdown, runCoverage } from './run-coverage';
 export type { OperationRunResult, ResponseRunResult, RunCoverageExtra, RunCoverageOperation, RunCoverageReport, RunFailure } from './run-coverage';
 export * from './types';

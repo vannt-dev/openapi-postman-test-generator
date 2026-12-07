@@ -1,0 +1,46 @@
+openapi: 3.2.0
+info:
+  title: Files API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+paths:
+  /search:
+    query:
+      tags: [Search]
+      operationId: searchItems
+      summary: Search items
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Filter' }
+      responses:
+        '200':
+          description: Matching items
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+  /files/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, example: f1 } }
+    get:
+      tags: [Files]
+      operationId: getFile
+      responses:
+        '200': { description: The file }
+    additionalOperations:
+      COPY:
+        tags: [Files]
+        operationId: copyFile
+        parameters:
+          - { name: Destination, in: header, required: true, schema: { type: string, example: /files/f2 } }
+        responses:
+          '201': { description: Copied }
+components:
+  schemas:
+    Filter:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, example: shoes }

@@ -66,6 +66,15 @@ function encodeQueryPart(text: string): string {
   return text.split(/({{[^{}]+}})/).map((part, index) => (index % 2 === 1 ? part : encodeURIComponent(part))).join('');
 }
 
+/** The methods the bru format has a block of their own for (`get { ... }`). */
+const BRU_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'connect']);
+
+/** `get { url: ... }`, or for another method (QUERY, COPY) `http { method: QUERY ... }`. */
+function methodBlock(method: string, entries: Array<[string, string]>): string {
+  const name = method.toLowerCase();
+  return BRU_METHODS.has(name) ? dictionary(name, entries) : dictionary('http', [['method', method.toUpperCase()], ...entries]);
+}
+
 /** A `name { key: value }` block; a key that starts with `~` is a disabled entry. */
 function dictionary(name: string, entries: Array<[string, string]>): string {
   if (!entries.length) return '';
@@ -110,7 +119,7 @@ function requestFile(request: FlatRequest, sequence: number): string {
       : request.body.mode === 'urlencoded' ? 'formUrlEncoded' : 'multipartForm';
   const blocks = [
     dictionary('meta', [['name', request.name], ['type', 'http'], ['seq', String(sequence)]]),
-    dictionary(request.method.toLowerCase(), [['url', sentUrl], ['body', bodyType], ['auth', request.auth ? request.auth.type : 'none']]),
+    methodBlock(request.method, [['url', sentUrl], ['body', bodyType], ['auth', request.auth ? request.auth.type : 'none']]),
     dictionary('params:query', request.query),
     dictionary('headers', request.headers),
     request.auth?.type === 'bearer' ? dictionary('auth:bearer', [['token', request.auth.token]]) : '',

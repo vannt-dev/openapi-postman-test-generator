@@ -20,7 +20,7 @@ The core generator is deterministic. An optional AI planner uses structured mode
 
 ## Features
 
-- Swagger 2.0 and OpenAPI 3.x files or URLs
+- Swagger 2.0 and OpenAPI 3.x files or URLs, including the OpenAPI 3.2 `query` operation and `additionalOperations`
 - JSON, form-urlencoded, multipart uploads, text, and binary responses
 - Every named example of a request body as its own request (`--examples`)
 - Path, query, header, cookie, array, and deep-object parameters
@@ -33,7 +33,7 @@ The core generator is deterministic. An optional AI planner uses structured mode
 - Identifier extraction and target substitution between dependent requests
 - Optional missing-field, invalid-enum, boundary, and unauthorized cases
 - Named environment profiles and JSON/CSV iteration data
-- Safe mode that excludes `DELETE` operations
+- Safe mode that excludes `DELETE` operations and the custom methods of OpenAPI 3.2 that may change data
 - A tag filter (`--tag`, `--exclude-tag`) to generate the tests of a part of the API
 - A coverage report: which operations have a request and which documented responses a test expects
 - Coverage of a run: which documented operations and responses a Newman run exercised, passed or failed
@@ -183,6 +183,20 @@ and is not counted.
 ```bash
 node dist/index.js generate --spec ./openapi.yaml --negative --coverage ./generated/api.coverage.json
 ```
+
+## OpenAPI 3.2 methods
+
+The `query` operation of a path item (the HTTP `QUERY` method: a safe request that carries its query in the
+body) and the operations under `additionalOperations` (`COPY`, `PURGE`, `PROPFIND`, ...) get requests,
+tests, coverage entries and `diff` comparisons like any other operation, sent with their own method. An
+`additionalOperations` key that is not a method name, or that names a method with a field of its own
+(`POST`, `QUERY`), is left out. The Bruno output writes such a method as `http { method: QUERY ... }`,
+the k6 script and both Postman formats send it as it is; Newman runs it like any other request.
+`--safe` leaves out, besides `DELETE`, every such method except the ones that only read (`QUERY`, `SEARCH`,
+`PROPFIND`, `REPORT`): `COPY`, `MOVE`, `PURGE`, `UNLOCK` and the rest are counted as left out in safe mode.
+
+Swagger Parser, which reads and validates the other versions, has no schema for OpenAPI 3.2 yet: a 3.2
+document has its references resolved and is read, and a warning says it was not validated against a schema.
 
 ## Coverage of a run
 
