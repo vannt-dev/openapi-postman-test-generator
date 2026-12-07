@@ -2,6 +2,7 @@ import { exampleFor } from './generator/example';
 import { toJsonSchema } from './generator/json-schema';
 import { classifySecurityScheme } from './generator/security';
 import { documentedStatus, exampleItemId, negativeItemId, operationItemId } from './run-coverage';
+import { pathItemOperations } from './spec';
 import {
   AsyncOperation, CoverageOperation, CoverageReport, CoverageSkipReason,
   Header, MediaType, NegativeScenario, OpenApiSpec, Operation, Parameter, PathItem, PostmanAuth,
@@ -10,7 +11,6 @@ import {
   Reference, RequestBody, Response, Schema, SecurityScheme, VariableMapping, WorkflowRequest,
 } from './types';
 
-const HTTP_METHODS = ['get', 'post', 'put', 'delete', 'patch', 'head', 'options'] as const;
 // Postman script helper that resolves the small JSONPath subset used by mappings and extractions.
 const GET_PATH_LINES = [
   'const getPath = (value, jsonPath) => {',
@@ -208,10 +208,8 @@ export class OpenApiPostmanGenerator {
     const entries: OperationEntry[] = [];
     let index = 0;
     for (const [route, pathItem] of Object.entries(this.spec.paths)) {
-      for (const method of HTTP_METHODS) {
-        const operation = pathItem[method];
-        if (!operation) continue;
-        entries.push({ route, method: method.toUpperCase(), pathItem, operation, index: index++ });
+      for (const { method, operation } of pathItemOperations(pathItem)) {
+        entries.push({ route, method, pathItem, operation, index: index++ });
       }
     }
     const knownOperations = new Set(entries.map(entry => this.operationId(entry.route, entry.method, entry.operation)));

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pathItemOperations } from './spec';
 import { AgentPlan, OpenApiSpec } from './types';
 
 export const AgentPlanSchema = z.object({
@@ -80,22 +81,18 @@ export interface AiProvider {
   generate(input: PlanningInput, options: PlanningOptions): Promise<unknown>;
 }
 
-const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const;
-
 export function buildPlanningPrompt(spec: OpenApiSpec): string {
   const operations = Object.entries(spec.paths).flatMap(([path, pathItem]) =>
-    METHODS.flatMap((method) => {
-      const operation = pathItem[method];
-      if (!operation) return [];
-      return [{
-        method: method.toUpperCase(),
+    pathItemOperations(pathItem).map(({ method, operation }) => {
+      return {
+        method,
         path,
-        operationId: operation.operationId || `${method} ${path}`,
+        operationId: operation.operationId || `${method.toLowerCase()} ${path}`,
         summary: operation.summary,
         parameters: operation.parameters,
         requestBody: operation.requestBody,
         responses: Object.keys(operation.responses || {}),
-      }];
+      };
     }),
   );
 

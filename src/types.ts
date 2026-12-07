@@ -26,7 +26,11 @@ export interface Reference { $ref: string }
 export interface PathItem {
   parameters?: Array<Parameter | Reference>;
   get?: Operation; post?: Operation; put?: Operation; delete?: Operation;
-  patch?: Operation; head?: Operation; options?: Operation;
+  patch?: Operation; head?: Operation; options?: Operation; trace?: Operation;
+  /** OpenAPI 3.2. */
+  query?: Operation;
+  /** OpenAPI 3.2: the operations of other methods, keyed by the method as sent (`COPY`). */
+  additionalOperations?: Record<string, Operation>;
 }
 
 export interface Operation {
