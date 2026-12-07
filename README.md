@@ -121,7 +121,7 @@ credentials, and three about how HTTP frames the request:
 | --- | --- | --- |
 | missing request body | the body is required (`requestBody.required: true`, a required `in: body` parameter) | any 4xx |
 | unsupported Content-Type | the body is sent as raw text and its media types (`requestBody.content`, `consumes`) have no `*/*`; the same body goes with `text/plain`, or `application/xml` or `application/octet-stream` when that one is declared | 415 |
-| unacceptable Accept | a success response declares its media types (`content`, or `produces` with a response schema) and they have no `*/*`; the request asks for `application/x-unacceptable`, or `text/x-unacceptable` when `application/*` is declared | 406 |
+| unacceptable Accept | a method that does not change data (`GET`, `HEAD`, `OPTIONS`, `QUERY`, ...), so a write is never repeated; a success response declares its media types (`content`, or `produces` with a response schema) and they have no `*/*`; the request asks for `application/x-unacceptable`, or `text/x-unacceptable` when `application/*` is declared | 406 |
 
 A 415 or 406 the document lists counts as covered. A server that ignores `Accept` or `Content-Type` fails
 those checks: either make it answer as HTTP says, or plan the negative cases you want with

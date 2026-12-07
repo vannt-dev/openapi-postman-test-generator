@@ -124,6 +124,9 @@ function unmatchedMediaType(declared: string[], candidates: string[]): string | 
   return candidates.find(candidate => !matches(candidate));
 }
 
+/** Methods that do not change data: the unacceptable Accept variant, a valid request otherwise, is sent only with these. */
+const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY', 'SEARCH', 'PROPFIND', 'REPORT']);
+
 /** The tag an operation without tags is filed under, as a folder and for the tag filter. */
 const DEFAULT_TAG = 'Default';
 
@@ -1011,6 +1014,11 @@ export class OpenApiPostmanGenerator {
       const accept = declared.length
         ? unmatchedMediaType(declared, ['application/x-unacceptable', 'text/x-unacceptable', 'image/x-unacceptable'])
         : undefined;
+      if (!READ_ONLY_METHODS.has(entry.method)) {
+        // an otherwise valid request: with a method that writes, it would make the change once more
+        unable('unacceptable_accept', `${entry.method} may change data, and the variant would repeat it`);
+        continue;
+      }
       if (!accept || !positive.request) {
         unable('unacceptable_accept', 'its success responses declare no media type, or a wildcard one');
         continue;
