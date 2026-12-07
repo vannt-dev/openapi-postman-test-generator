@@ -69,6 +69,23 @@ const generated = new OpenApiPostmanGenerator({
 const items = generated.item.flatMap(folder => folder.item || []);
 assert.deepEqual(items.map(item => item.request.method), ['PURGE']);
 
+// --safe: DELETE and every method outside the standard and read-only ones are left out
+const safeGenerator = new OpenApiPostmanGenerator({
+  openapi: '3.2.0', info: { title: 'x', version: '1' },
+  paths: { '/r': {
+    get: { responses: { 200: { description: 'ok' } } },
+    post: { responses: { 201: { description: 'ok' } } },
+    delete: { responses: { 204: { description: 'ok' } } },
+    query: { responses: { 200: { description: 'ok' } } },
+    additionalOperations: Object.fromEntries(['SEARCH', 'PROPFIND', 'REPORT', 'PURGE', 'MOVE', 'COPY', 'UNLOCK', 'LINK']
+      .map(method => [method, { responses: { 200: { description: 'ok' } } }])),
+  } },
+}, { safeMode: true });
+const safeItems = safeGenerator.generate().item.flatMap(folder => folder.item || []);
+assert.deepEqual(safeItems.map(item => item.request.method).sort(), ['GET', 'POST', 'PROPFIND', 'QUERY', 'REPORT', 'SEARCH']);
+assert.deepEqual(safeGenerator.getCoverage().operations.skipped.map(entry => `${entry.method} ${entry.reason}`).sort(),
+  ['COPY safe mode', 'DELETE safe mode', 'LINK safe mode', 'MOVE safe mode', 'PURGE safe mode', 'UNLOCK safe mode']);
+
 // Newman sends these methods: a run against a server that answers them passes
 const http = require('node:http');
 const { runCollection } = require('../dist/runner');

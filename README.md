@@ -33,7 +33,7 @@ The core generator is deterministic. An optional AI planner uses structured mode
 - Identifier extraction and target substitution between dependent requests
 - Optional missing-field, invalid-enum, boundary, and unauthorized cases
 - Named environment profiles and JSON/CSV iteration data
-- Safe mode that excludes `DELETE` operations
+- Safe mode that excludes `DELETE` operations and the custom methods of OpenAPI 3.2 that may change data
 - A tag filter (`--tag`, `--exclude-tag`) to generate the tests of a part of the API
 - A coverage report: which operations have a request and which documented responses a test expects
 - Coverage of a run: which documented operations and responses a Newman run exercised, passed or failed
@@ -192,6 +192,8 @@ tests, coverage entries and `diff` comparisons like any other operation, sent wi
 `additionalOperations` key that is not a method name, or that names a method with a field of its own
 (`POST`, `QUERY`), is left out. The Bruno output writes such a method as `http { method: QUERY ... }`,
 the k6 script and both Postman formats send it as it is; Newman runs it like any other request.
+`--safe` leaves out, besides `DELETE`, every such method except the ones that only read (`QUERY`, `SEARCH`,
+`PROPFIND`, `REPORT`): `COPY`, `MOVE`, `PURGE`, `UNLOCK` and the rest are counted as left out in safe mode.
 
 Swagger Parser, which reads and validates the other versions, has no schema for OpenAPI 3.2 yet: a 3.2
 document has its references resolved and is read, and a warning says it was not validated against a schema.

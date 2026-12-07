@@ -107,6 +107,12 @@ const HEADER_CHECK_LINES = [
   '  });',
 ];
 
+/**
+ * The methods `--safe` keeps: the usual ones but DELETE, and of the others only those that read (QUERY, SEARCH,
+ * PROPFIND, REPORT). COPY, MOVE, PURGE, UNLOCK and any other method of `additionalOperations` are left out.
+ */
+const SAFE_MODE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE', 'POST', 'PUT', 'PATCH', 'QUERY', 'SEARCH', 'PROPFIND', 'REPORT']);
+
 /** The tag an operation without tags is filed under, as a folder and for the tag filter. */
 const DEFAULT_TAG = 'Default';
 
@@ -252,7 +258,7 @@ export class OpenApiPostmanGenerator {
         leftOut('tag filter');
         continue;
       }
-      if (this.options.safeMode && entry.method === 'DELETE') {
+      if (this.options.safeMode && !SAFE_MODE_METHODS.has(entry.method)) {
         this.warnings.push(`Skipped destructive operation in safe mode: ${id}`);
         leftOut('safe mode');
         continue;
