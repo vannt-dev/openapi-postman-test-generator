@@ -113,6 +113,17 @@ const HEADER_CHECK_LINES = [
  */
 const SAFE_MODE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE', 'POST', 'PUT', 'PATCH', 'QUERY', 'SEARCH', 'PROPFIND', 'REPORT']);
 
+/**
+ * The first of `candidates` that none of the declared media types or ranges (`application/json; charset=utf-8`,
+ * `application/*`, `*\/*`) matches; undefined when they all match.
+ */
+function unmatchedMediaType(declared: string[], candidates: string[]): string | undefined {
+  const ranges = declared.map(type => type.split(';')[0].trim().toLowerCase());
+  const matches = (candidate: string): boolean => ranges.some(range => range === '*/*' || range === candidate
+    || (range.endsWith('/*') && candidate.startsWith(range.slice(0, -1))));
+  return candidates.find(candidate => !matches(candidate));
+}
+
 /** The tag an operation without tags is filed under, as a folder and for the tag filter. */
 const DEFAULT_TAG = 'Default';
 
@@ -960,7 +971,100 @@ export class OpenApiPostmanGenerator {
         this.negativeTest(`Out-of-range value for '${field}' is rejected`, this.negativeCodes(entry.operation, [400, 422]), entry.operation),
       );
     }
+
+    // The request as HTTP frames it: its body, the Content-Type of the body, the Accept header.
+    const unable = (kind: string, reason: string): void => {
+      if (explicitPlan) this.warnings.push(`Could not generate ${kind} test for ${operationId}: ${reason}`);
+    };
+    const label = (scenario: NegativeScenario, generic: string): string => `[Negative] ${positive.name} - ${explicitPlan ? scenario.name : generic}`;
+
+    for (const scenario of requested('missing_body')) {
+      if (!this.requiresBody(entry.operation, parameters) || !positive.request?.body) {
+        unable('missing_body', 'the operation does not require a request body');
+        continue;
+      }
+      const clone = structuredClone(positive);
+      clone.name = label(scenario, 'missing request body');
+      delete clone.request!.body;
+      clone.request!.header = clone.request!.header.filter(item => item.key.toLowerCase() !== 'content-type');
+      clone.event = [this.negativeRangeTest('Missing request body is rejected', [400, 415, 422], entry.operation)];
+      output.push(clone);
+    }
+
+    for (const scenario of requested('unsupported_content_type')) {
+      const declared = this.requestContentTypes(entry.operation, parameters);
+      const contentType = declared.length ? unmatchedMediaType(declared, ['text/plain', 'application/xml', 'application/octet-stream']) : undefined;
+      const sent = positive.request?.header.find(item => item.key.toLowerCase() === 'content-type');
+      if (!contentType || positive.request?.body?.mode !== 'raw' || !sent) {
+        unable('unsupported_content_type', 'no raw request body with a declared, non-wildcard media type');
+        continue;
+      }
+      const clone = structuredClone(positive);
+      clone.name = label(scenario, `unsupported Content-Type ${contentType}`);
+      clone.request!.header.find(item => item.key.toLowerCase() === 'content-type')!.value = contentType;
+      clone.event = [this.negativeTest(`Unsupported Content-Type ${contentType} is rejected`, this.exactCode(entry.operation, 415), entry.operation)];
+      output.push(clone);
+    }
+
+    for (const scenario of requested('unacceptable_accept')) {
+      const declared = this.responseContentTypes(entry.operation);
+      const accept = declared.length
+        ? unmatchedMediaType(declared, ['application/x-unacceptable', 'text/x-unacceptable', 'image/x-unacceptable'])
+        : undefined;
+      if (!accept || !positive.request) {
+        unable('unacceptable_accept', 'its success responses declare no media type, or a wildcard one');
+        continue;
+      }
+      const clone = structuredClone(positive);
+      clone.name = label(scenario, 'unacceptable Accept');
+      clone.request!.header = [...clone.request!.header.filter(item => item.key.toLowerCase() !== 'accept'), { key: 'Accept', value: accept }];
+      clone.event = [this.negativeTest(`Unacceptable Accept ${accept} is rejected`, this.exactCode(entry.operation, 406), entry.operation)];
+      output.push(clone);
+    }
     return output;
+  }
+
+  /** Whether the operation requires a body: `requestBody.required` (OpenAPI 3), a required `in: body` parameter (Swagger 2.0). */
+  private requiresBody(operation: Operation, parameters: Parameter[]): boolean {
+    if (operation.requestBody) return this.resolve<RequestBody>(operation.requestBody).required === true;
+    return parameters.some(parameter => parameter.in === 'body' && parameter.required === true);
+  }
+
+  /** The media types the operation accepts for its body: `requestBody.content` (OpenAPI 3), `consumes` (Swagger 2.0). */
+  private requestContentTypes(operation: Operation, parameters: Parameter[]): string[] {
+    if (operation.requestBody) return Object.keys(this.resolve<RequestBody>(operation.requestBody).content || {});
+    if (!parameters.some(parameter => parameter.in === 'body' || parameter.in === 'formData')) return [];
+    return operation.consumes || this.spec.consumes || [];
+  }
+
+  /**
+   * The media types the success responses come in: their `content` (OpenAPI 3), or `produces` when one of them has
+   * a body (Swagger 2.0). Empty when no success response has a body to negotiate.
+   */
+  private responseContentTypes(operation: Operation): string[] {
+    const success = Object.entries(operation.responses)
+      .filter(([code]) => /^2(?:\d\d|XX)$/i.test(code))
+      .map(([, value]) => this.resolve<Response>(value));
+    if (success.some(response => response?.content)) return [...new Set(success.flatMap(response => Object.keys(response?.content || {})))];
+    if (!success.some(response => response?.schema)) return [];
+    return operation.produces || this.spec.produces || [];
+  }
+
+  /** One status code, which HTTP gives for the case; counted as covered when the document lists it. */
+  private exactCode(operation: Operation, code: number): number[] {
+    this.cover(operation, [code]);
+    return [code];
+  }
+
+  /** A test that any 4xx answers; the documented codes among `documented` count as covered. */
+  private negativeRangeTest(name: string, documented: number[], operation: Operation): PostmanEvent {
+    this.cover(operation, documented);
+    return { listen: 'test', script: { type: 'text/javascript', exec: [
+      `pm.test(${JSON.stringify(name)}, function () {`,
+      '  pm.expect(pm.response.code).to.be.within(400, 499);',
+      '});',
+      ...this.headerCheckLines(operation, status => /^[45]/.test(status)),
+    ] } };
   }
 
   /** A value that violates one declared bound, or undefined when no bound can be violated. */
