@@ -114,4 +114,64 @@ const field = (item, key) => (item.request.body.urlencoded || item.request.body.
   assert.equal(field(status, 'tag').disabled, true);
 }
 
+// ---- Swagger 2.0: the bounds of a non-body parameter sit on the parameter itself
+{
+  const spec = {
+    swagger: '2.0', info: { title: 'Bounds', version: '1' }, host: 'api.test', basePath: '/', schemes: ['https'],
+    consumes: ['application/x-www-form-urlencoded'],
+    paths: {
+      '/pets/{id}': {
+        get: {
+          operationId: 'getPet',
+          parameters: [
+            { name: 'id', in: 'path', type: 'integer', required: true, maximum: 999 },
+            { name: 'limit', in: 'query', type: 'integer', minimum: 1, multipleOf: 5 },
+            { name: 'code', in: 'query', type: 'string', minLength: 3 },
+            { name: 'X-Page', in: 'header', type: 'integer', maximum: 100, exclusiveMaximum: true },
+            { name: 'sort', in: 'query', type: 'string', enum: ['asc', 'desc'] },
+          ],
+          responses: { 200: { description: 'Pet' }, 400: { description: 'Bad request' } },
+        },
+        post: {
+          operationId: 'updatePet',
+          parameters: [
+            { name: 'id', in: 'path', type: 'integer', required: true },
+            { name: 'name', in: 'formData', type: 'string', required: true },
+            { name: 'age', in: 'formData', type: 'integer', maximum: 30 },
+          ],
+          responses: { 200: { description: 'Updated' }, 400: { description: 'Bad request' } },
+        },
+      },
+    },
+  };
+  const negativeScenarios = [
+    { operationId: 'getPet', name: 'id too large', kind: 'boundary', field: 'id' },
+    { operationId: 'getPet', name: 'limit too small', kind: 'boundary', field: 'limit' },
+    { operationId: 'getPet', name: 'code too short', kind: 'boundary', field: 'code' },
+    { operationId: 'getPet', name: 'page too large', kind: 'boundary', field: 'X-Page' },
+    { operationId: 'getPet', name: 'bad sort', kind: 'invalid_enum', field: 'sort' },
+    { operationId: 'updatePet', name: 'too old', kind: 'boundary', field: 'age' },
+  ];
+  const generator = new OpenApiPostmanGenerator(spec, { includeNegative: true, negativeScenarios });
+  const items = flatten(generator.generate().item);
+  assert.deepEqual(generator.getWarnings().filter(warning => /not found/.test(warning)), []);
+  assert.equal(byName(items, '[Negative] getPet - id too large').request.url.raw, '{{baseUrl}}/pets/1000');
+  const limit = byName(items, '[Negative] getPet - limit too small');
+  assert.deepEqual([query(limit, 'limit').value, query(limit, 'limit').disabled], ['-4', false]);
+  const code = byName(items, '[Negative] getPet - code too short');
+  assert.deepEqual([query(code, 'code').value, query(code, 'code').disabled], ['xx', false]);
+  const page = byName(items, '[Negative] getPet - page too large');
+  assert.deepEqual([header(page, 'X-Page').value, header(page, 'X-Page').disabled], ['100', false]);
+  const sort = byName(items, '[Negative] getPet - bad sort');
+  assert.equal(query(sort, 'sort').value, '__invalid_enum__');
+  const age = byName(items, '[Negative] updatePet - too old');
+  assert.deepEqual([field(age, 'age').value, field(age, 'age').disabled], ['31', false]);
+
+  // Without a plan, --negative makes an out-of-range variant from the first bounded parameter.
+  const defaults = flatten(new OpenApiPostmanGenerator(spec, { includeNegative: true }).generate().item);
+  const names = defaults.map(item => item.name).join(', ');
+  assert.ok(defaults.some(item => item.name === '[Negative] getPet - out-of-range id'), names);
+  assert.ok(defaults.some(item => item.name === '[Negative] updatePet - out-of-range age'), names);
+}
+
 console.log('Negative parameter tests passed');

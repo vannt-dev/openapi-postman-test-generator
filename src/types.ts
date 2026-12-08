@@ -58,6 +58,18 @@ export interface Parameter {
   items?: Schema;
   default?: unknown;
   enum?: unknown[];
+  /** Swagger 2.0: the constraints of a non-body parameter sit on the parameter itself. */
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: boolean;
+  exclusiveMaximum?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  multipleOf?: number;
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
   example?: unknown;
   examples?: Record<string, { value?: unknown }>;
   style?: string;
