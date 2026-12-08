@@ -38,12 +38,45 @@ jobs:
       - run: npm run check
       - run: npm pack --dry-run
 
+  # Runs the generated Hurl files with the real Hurl against local servers that answer as the
+  # specs say (test/hurl-run.js), so a syntax or assert mistake in the Hurl output fails here.
+  hurl:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      HURL_VERSION: 8.1.0
+      # sha256 of hurl-8.1.0-x86_64-unknown-linux-gnu.tar.gz, as published with the release.
+      HURL_SHA256: b497e7ab328100c507f1f3323ebe7cc5990d831ae4f9473b74d40b02971da4ca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Hurl (pinned, checksum verified)
+        run: |
+          archive="hurl-${HURL_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/${archive}"
+          echo "${HURL_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/hurl"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/hurl"
+          binary="$(find "$RUNNER_TEMP/hurl" -type f -name hurl | head -n 1)"
+          test -n "$binary"
+          dirname "$binary" >> "$GITHUB_PATH"
+      - run: hurl --version
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:hurl -- --require-hurl
+
   # The one check branch protection requires: it passes when every job above passed or was
   # skipped, and fails on a failure or a cancellation.
   ci-result:
     name: CI result
     if: always()
-    needs: [test]
+    needs: [test, hurl]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
