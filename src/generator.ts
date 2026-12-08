@@ -885,7 +885,11 @@ export class OpenApiPostmanGenerator {
           const data = Object.fromEntries(entries.map(item => [item.key, item.value]));
           mutate(data);
           const next = entries.filter(item => Object.prototype.hasOwnProperty.call(data, item.key));
-          for (const item of next) item.value = String(data[item.key] ?? '');
+          for (const item of next) {
+            const value = String(data[item.key] ?? '');
+            // An optional field is written disabled and would not be sent: the changed one is switched on.
+            if (value !== item.value) Object.assign(item, { value, disabled: false });
+          }
           if (body.mode === 'formdata') body.formdata = next;
           else body.urlencoded = next;
         }
@@ -1114,19 +1118,23 @@ export class OpenApiPostmanGenerator {
     clone.name = `[Negative] ${positive.name} - ${label}`;
     const replacement = String(value ?? '');
     let changed = false;
-    if (parameter.in === 'query' && request.url.query) {
+    // An optional parameter is written disabled, which no runner sends: the bad value is switched on.
+    if (parameter.in === 'query') {
       const matches = (key: string): boolean => key === parameter.name || key.startsWith(`${parameter.name}[`);
-      if (remove) request.url.query = request.url.query.filter(item => !matches(item.key));
+      const entries = request.url.query || [];
+      if (remove) request.url.query = entries.filter(item => !matches(item.key));
       else {
-        const item = request.url.query.find(query => matches(query.key));
-        if (item) item.value = replacement;
+        const item = entries.find(query => matches(query.key));
+        if (item) Object.assign(item, { value: replacement, disabled: false });
+        else request.url.query = [...entries, { key: parameter.name, value: replacement }];
       }
       changed = true;
     } else if (parameter.in === 'header') {
       if (remove) request.header = request.header.filter(item => item.key.toLowerCase() !== parameter.name.toLowerCase());
       else {
         const item = request.header.find(header => header.key.toLowerCase() === parameter.name.toLowerCase());
-        if (item) item.value = replacement;
+        if (item) Object.assign(item, { value: replacement, disabled: false });
+        else request.header.push({ key: parameter.name, value: replacement });
       }
       changed = true;
     } else if (parameter.in === 'cookie') {
@@ -1149,7 +1157,7 @@ export class OpenApiPostmanGenerator {
         else request.body.urlencoded = entries.filter(item => item.key !== parameter.name);
       } else {
         const item = entries.find(entry => entry.key === parameter.name);
-        if (item) item.value = replacement;
+        if (item) Object.assign(item, { value: replacement, disabled: false });
       }
       changed = true;
     }
