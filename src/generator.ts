@@ -1096,11 +1096,17 @@ export class OpenApiPostmanGenerator {
     return this.invalidBoundaryValue(schema) !== undefined;
   }
 
+  /** The schema of a parameter: `schema` (OpenAPI 3), or the type and constraints on the parameter (Swagger 2.0). */
   private parameterSchema(parameter: Parameter): Schema {
-    return this.resolvedSchema(parameter.schema || {
-      type: parameter.type, format: parameter.format, items: parameter.items,
-      default: parameter.default, enum: parameter.enum,
-    });
+    if (parameter.schema) return this.resolvedSchema(parameter.schema);
+    const schema: Schema = {};
+    for (const key of [
+      'type', 'format', 'items', 'default', 'enum', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
+      'minLength', 'maxLength', 'pattern', 'multipleOf', 'minItems', 'maxItems', 'uniqueItems',
+    ] as const) {
+      if (parameter[key] !== undefined) Object.assign(schema, { [key]: parameter[key] });
+    }
+    return this.resolvedSchema(schema);
   }
 
   private parameterNegativeVariant(
