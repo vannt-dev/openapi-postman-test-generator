@@ -191,8 +191,8 @@ function entryOf(content, title) {
   const rename = entryOf(pets, 'renamePet');
   assert.match(rename, /\nX-Api-Key: \{\{apiKey\}\}\n/);
   assert.match(rename, /\nContent-Type: text\/plain\n/);
-  // A text body in a multiline string: backslashes and backticks escaped, `#` kept.
-  assert.match(rename, /\n```\nline one\nline \\`two\\` \\\\ #3\n```\n/);
+  // A text body in a multiline string, which Hurl reads as written: no escapes.
+  assert.match(rename, /\n```\nline one\nline `two` \\ #3\n```\n/);
   assert.match(rename, /\nHTTP 200\n\[Asserts\]\nduration < 1500\nbody != ""\n/);
   assert.doesNotMatch(rename, /Content-Type" contains/);
 

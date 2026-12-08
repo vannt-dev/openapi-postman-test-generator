@@ -305,7 +305,10 @@ function bodyLines(request: FlatRequest, names: VariableNames): string[] {
   if (!/[\r\n]/.test(body.raw)) {
     return [`\`${withTemplates(body.raw, names, literal => literal.replace(/[\\`#]/g, '\\$&'))}\``];
   }
-  return ['```', ...withTemplates(body.raw, names, literal => literal.replace(/[\\`]/g, '\\$&')).split(/\r?\n/), '```'];
+  // Hurl takes a multiline string as it is written, without escapes, and ends it with a line break.
+  // Text holding the closing fence itself is sent as base64 instead (its variables then stay as written).
+  if (body.raw.includes('```')) return [`base64,${Buffer.from(body.raw, 'utf8').toString('base64')};`];
+  return ['```', ...withTemplates(body.raw, names, literal => literal).split(/\r?\n/), '```'];
 }
 
 function keyValues(section: string, entries: Array<[string, string]>, names: VariableNames): string[] {

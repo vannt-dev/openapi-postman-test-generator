@@ -43,6 +43,8 @@ async function listen(handler) {
 }
 
 function sendJson(response, status, payload, headers = {}) {
+  // Every request of these runs should succeed: a rejection says what was received instead.
+  if (status >= 400) console.error(`server answered ${status}: ${JSON.stringify(payload)}`);
   response.writeHead(status, { 'Content-Type': 'application/json', ...headers });
   response.end(payload === undefined ? '' : JSON.stringify(payload));
 }
@@ -145,7 +147,7 @@ const featureOptions = {
 function featureHandler() {
   let polls = 0;
   return ({ request, url, body }, response, server) => {
-    const basic = `Basic ${Buffer.from('u:x').toString('base64')}`;
+    const basic = `Basic ${Buffer.from('user-1:x').toString('base64')}`;
     if (url.pathname === '/login' && request.method === 'POST') {
       assert.deepEqual(JSON.parse(body), { user: 'a' });
       return sendJson(response, 200, { token: 't-1' });
@@ -199,7 +201,7 @@ function writeFiles(directory, files) {
 function secretArgs(directory) {
   return fs.readFileSync(path.join(directory, 'vars.env'), 'utf8').split('\n')
     .map(line => line.match(/^# ([A-Za-z][A-Za-z0-9_-]*)=$/)).filter(Boolean)
-    .flatMap(match => ['--secret', `${match[1]}=${match[1] === 'basicAuth_username' ? 'u' : 'x'}`]);
+    .flatMap(match => ['--secret', `${match[1]}=${match[1] === 'basicAuth_username' ? 'user-1' : 'x'}`]);
 }
 
 /** Runs hurl without blocking: the servers it calls live in this process. */
@@ -250,7 +252,7 @@ async function main() {
     writeFiles(path.join(featureDir, 'hurl'), toHurlFiles(collection, featureEnvironment));
     assert.deepEqual(fs.readdirSync(path.join(featureDir, 'hurl')).sort(), ['api.hurl', 'vars.env']);
     for (const entry of featureEnvironment.values) {
-      if (entry.type === 'secret') entry.value = entry.key === 'basicAuth_username' ? 'u' : 'x';
+      if (entry.type === 'secret') entry.value = entry.key === 'basicAuth_username' ? 'user-1' : 'x';
     }
     fs.writeFileSync(path.join(featureDir, 'collection.json'), JSON.stringify(collection));
     fs.writeFileSync(path.join(featureDir, 'environment.json'), JSON.stringify(featureEnvironment));
