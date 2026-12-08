@@ -42,7 +42,8 @@ jobs:
   # specs say (test/hurl-run.js), so a syntax or assert mistake in the Hurl output fails here.
   hurl:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    # The Linux build of Hurl links libxml2.so.2, which ubuntu-latest (26.04) no longer has.
+    runs-on: ubuntu-24.04
     env:
       HURL_VERSION: 8.1.0
       # sha256 of hurl-8.1.0-x86_64-unknown-linux-gnu.tar.gz, as published with the release.
