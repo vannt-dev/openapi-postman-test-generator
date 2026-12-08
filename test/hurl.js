@@ -95,9 +95,13 @@ function variablesIn(text) {
   return [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map(match => match[1].trim());
 }
 
-/** Every variable a file uses is either in vars.env or captured by an earlier entry of that file. */
+/**
+ * Every variable a file uses is in vars.env, listed there as a credential to pass with --secret
+ * (`# name=`), or captured by an earlier entry of that file.
+ */
 function assertVariablesDefined(files) {
   const vars = new Set(files.find(file => file.path === 'vars.env').content.split('\n')
+    .map(line => line.replace(/^# (?=[A-Za-z][A-Za-z0-9_-]*=$)/, ''))
     .filter(line => line && !line.startsWith('#')).map(line => line.slice(0, line.indexOf('='))));
   for (const variable of vars) assert.match(variable, /^[A-Za-z][A-Za-z0-9_-]*$/, `vars.env name ${variable}`);
   for (const file of files.filter(item => item.path.endsWith('.hurl'))) {
@@ -126,6 +130,11 @@ function entryOf(content, title) {
   const generator = new OpenApiPostmanGenerator(petstore, { responseTimeMs: 1500 });
   const collection = generator.generate();
   const environment = generator.generateEnvironment();
+  // A filled-in secret of the environment is not written to vars.env.
+  environment.values.find(entry => entry.key === 'bearerAuth_token').value = 'real-secret-token';
+  for (const [key, value] of [['price', '1.50'], ['code', '007'], ['flag', 'true'], ['empty', ''], ['count', '12']]) {
+    environment.values.push({ key, value, enabled: true, type: 'default' });
+  }
   const files = toHurlFiles(collection, environment);
   const byPath = Object.fromEntries(files.map(file => [file.path, file.content]));
   assert.deepEqual(files.map(file => file.path), ['01-pets.hurl', '02-store.hurl', 'vars.env']);
@@ -154,7 +163,8 @@ function entryOf(content, title) {
   assert.ok(create.includes(`\n${postmanBody}\n`), create);
   assert.match(postmanBody, /"Rex \\"the dog\\" #1"/);
   // The first documented 2xx is the status Hurl checks; its schema gives the JSON asserts.
-  assert.match(create, /\nHTTP 200\n/);
+  // The created id is kept for later requests, as the Postman script does: it is a required property.
+  assert.match(create, /\nHTTP 200\n\[Captures\]\nid: jsonpath "\$\.id"\n\[Asserts\]\n/);
   for (const line of [
     'header "X-Rate-Limit" exists',
     'jsonpath "$" isCollection',
@@ -173,7 +183,7 @@ function entryOf(content, title) {
   const remove = entryOf(pets, 'deletePet');
   // `pet.id` is no Hurl variable name; the same new name is used in the URL and in vars.env.
   assert.match(remove, /\nDELETE \{\{baseUrl\}\}\/pets\/\{\{pet_id\}\}\n/);
-  assert.match(remove, /\n\[BasicAuth\]\n\{\{basicAuth_username\}\}: \{\{basicAuth_password\}\}\n/);
+  assert.match(remove, /\n\[Options\]\nuser: \{\{basicAuth_username\}\}:\{\{basicAuth_password\}\}\n/);
   assert.doesNotMatch(remove, /Authorization/);
   assert.match(remove, /\nHTTP 204\n/);
   assert.doesNotMatch(remove, /Content-Type" contains|jsonpath/);
@@ -191,14 +201,23 @@ function entryOf(content, title) {
   assert.doesNotMatch(order, /Authorization|BasicAuth/);
   assert.match(order, /\n\[FormParams\]\npetId: 7\nnote: x\\#y: z\n/);
   // A 2XX range is a status range in Hurl; allOf parts are merged for the asserts.
-  assert.match(order, /\nHTTP \*\n\[Asserts\]\nstatus >= 200\nstatus < 300\nduration < 1500\nheader "Content-Type" contains "json"\njsonpath "\$" isCollection\njsonpath "\$\.orderId" exists\njsonpath "\$\.orderId" isString\n/);
+  assert.match(order, /\nHTTP \*\n\[Captures\]\norderId: jsonpath "\$\.orderId"\n\[Asserts\]\nstatus >= 200\nstatus < 300\nduration < 1500\nheader "Content-Type" contains "json"\njsonpath "\$" isCollection\njsonpath "\$\.orderId" exists\njsonpath "\$\.orderId" isString\n/);
 
   const vars = byPath['vars.env'];
   assert.match(vars, /^baseUrl=https:\/\/pets\.example\.com\/v1$/m);
   assert.match(vars, /^pet_id=7$/m);
-  assert.match(vars, /^bearerAuth_token=$/m);
-  assert.match(vars, /^basicAuth_username=$/m);
-  assert.match(vars, /^apiKey=$/m);
+  // Credentials are listed for --secret, never written as values, even when the environment has one.
+  assert.match(vars, /^# bearerAuth_token=$/m);
+  assert.doesNotMatch(vars, /real-secret-token/);
+  assert.match(vars, /^# basicAuth_username=$/m);
+  assert.match(vars, /^# apiKey=$/m);
+  assert.doesNotMatch(vars, /^(bearerAuth_token|basicAuth_username|apiKey)=/m);
+  // Hurl reads `1.50`, `007`, `true` and an empty value as other types: they are quoted.
+  assert.match(vars, /^price="1\.50"$/m);
+  assert.match(vars, /^code="007"$/m);
+  assert.match(vars, /^flag="true"$/m);
+  assert.match(vars, /^empty=""$/m);
+  assert.match(vars, /^count=12$/m);
   // Every request carries its credentials, so a file can be run alone.
   assert.doesNotMatch(Object.values(byPath).join('\n'), /\{\{pet\.id\}\}/);
 }
@@ -242,6 +261,20 @@ function entryOf(content, title) {
   assert.match(poll, /\nHTTP \*\n/);
   assert.match(poll, /\n\[Captures\]\nfileId: jsonpath "\$\.result\.id"\n/);
   assert.match(poll, /\njsonpath "\$\.state" matches "\^\(done\|ok\\\\\.\)\$"\n/);
+}
+
+// ---- setup and teardown requests run first and last, so they make one file even without captures
+{
+  const generator = new OpenApiPostmanGenerator(petstore, {
+    setup: [{ name: 'Seed', method: 'POST', url: '/seed' }],
+    teardown: [{ name: 'Clean up', method: 'DELETE', url: '/seed' }],
+  });
+  const files = toHurlFiles(generator.generate(), generator.generateEnvironment());
+  assert.deepEqual(files.map(file => file.path), ['api.hurl', 'vars.env']);
+  assertVariablesDefined(files);
+  const content = files[0].content;
+  assert.ok(content.indexOf('# Seed') < content.indexOf('# List pets'));
+  assert.ok(content.indexOf('# placeOrder') < content.indexOf('# Clean up'));
 }
 
 // ---- the CLI: generate --hurl and convert --hurl

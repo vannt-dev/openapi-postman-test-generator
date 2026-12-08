@@ -28,7 +28,8 @@ class VariableNames {
   }
 
   static valid(name: string): boolean {
-    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
+    // The names of Hurl's functions cannot be variables.
+    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && !['newUuid', 'newDate', 'getEnv'].includes(name);
   }
 
   get(raw: string): string {
@@ -36,7 +37,7 @@ class VariableNames {
     const known = this.names.get(name);
     if (known) return known;
     let base = name.replace(/[^A-Za-z0-9_-]/g, '_');
-    if (!/^[A-Za-z]/.test(base)) base = `v${base}`;
+    if (!VariableNames.valid(base)) base = `v${base}`;
     let candidate = base;
     for (let suffix = 2; this.taken.has(candidate); suffix++) candidate = `${base}_${suffix}`;
     this.names.set(name, candidate);
@@ -245,6 +246,19 @@ function responseSection(request: FlatRequest, names: VariableNames): { lines: s
   asserts.push(...bodyAsserts);
 
   const captures: string[] = [];
+  // The generated script keeps `id` and `*Id` of a created resource for later requests. Hurl
+  // fails an entry whose capture finds nothing, so only properties the schema requires (and the
+  // asserts above check) are captured.
+  const persistsIds = test.some(line => line.includes('.filter(k => k === "id" || /Id$/.test(k))'));
+  if (persistsIds && definition?.schema && !status.noContent && (definition.contentType || '').includes('json')) {
+    const root = mergeSchema(definition.schema);
+    if (root.types.length === 1 && root.types[0] === 'object') {
+      for (const name of root.required.filter(key => key === 'id' || /Id$/.test(key))) {
+        const path = childPath('$', name);
+        if (path) captures.push(`${names.get(name)}: jsonpath ${quoted(path)}`);
+      }
+    }
+  }
   const extractions = [
     ...scriptConstant<Extraction[]>(test, 'mappings') || [],
     ...scriptConstant<Extraction[]>(test, 'extractions') || [],
@@ -277,7 +291,7 @@ function pollOptions(request: FlatRequest): string[] {
   const attempts = scriptMatch(request.test, /\} else if \(attempts < (\d+)\) \{/);
   if (!attempts || !scriptConstant<string[]>(request.test, 'successValues')) return [];
   const interval = scriptMatch(request.prerequest, /setTimeout\(function \(\) \{\}, (\d+)\);/);
-  return ['[Options]', `retry: ${Math.max(Number(attempts[1]) - 1, 0)}`, ...(interval ? [`retry-interval: ${interval[1]}`] : [])];
+  return [`retry: ${Math.max(Number(attempts[1]) - 1, 0)}`, ...(interval ? [`retry-interval: ${interval[1]}`] : [])];
 }
 
 function bodyLines(request: FlatRequest, names: VariableNames): string[] {
@@ -311,17 +325,28 @@ function entry(request: FlatRequest, names: VariableNames): { text: string; capt
   ];
   const hasAuthorization = headers.some(([key]) => key.toLowerCase() === 'authorization');
   if (request.auth?.type === 'bearer' && !hasAuthorization) lines.push(`Authorization: Bearer ${value(request.auth.token)}`);
-  lines.push(...pollOptions(request));
+  const options = pollOptions(request);
+  // Basic credentials as the `user` option (curl's --user): it takes variables in both parts.
+  if (request.auth?.type === 'basic' && !hasAuthorization) options.push(`user: ${value(request.auth.username)}:${value(request.auth.password)}`);
+  if (options.length) lines.push('[Options]', ...options);
   lines.push(...keyValues('[QueryStringParams]', request.query, names));
   if (request.body?.mode === 'urlencoded') lines.push(...keyValues('[FormParams]', request.body.fields, names));
   if (request.body?.mode === 'formdata') lines.push(...keyValues('[MultipartFormData]', request.body.fields, names));
-  if (request.auth?.type === 'basic' && !hasAuthorization) {
-    lines.push('[BasicAuth]', `${withTemplates(request.auth.username, names, escapeKey)}: ${value(request.auth.password)}`);
-  }
   lines.push(...bodyLines(request, names));
   const response = responseSection(request, names);
   lines.push('', ...response.lines);
   return { text: lines.join('\n'), captures: response.captures };
+}
+
+/**
+ * A value for the variables file, which reads `true`, `null` or `1.50` as a boolean, null or
+ * number; those are quoted when the number would not be written back the same, so `007` stays `007`.
+ */
+function variableValue(text: string): string {
+  const value = text.replace(/\r?\n/g, ' ');
+  const typed = value === '' || /^(true|false|null|[+-]?(inf|infinity|nan))$/i.test(value)
+    || (value.trim() !== '' && !Number.isNaN(Number(value)) && String(Number(value)) !== value);
+  return typed || value.startsWith('"') ? `"${value}"` : value;
 }
 
 function variablesUsed(text: string): string[] {
@@ -355,7 +380,9 @@ export function toHurlFiles(collection: PostmanCollection, environment?: Postman
   for (const [key, items] of groups) for (const item of items) for (const name of item.captures) capturedIn.set(name, key);
   const crossesFiles = [...groups].some(([key, items]) => items.some(item => variablesUsed(item.text)
     .some(name => capturedIn.has(name) && capturedIn.get(name) !== key)));
-  const single = groups.has('') || crossesFiles;
+  // Setup and teardown run before and after everything else, which separate files would not.
+  const workflowFolders = requests.some(request => request.folder.length === 1 && ['Setup', 'Teardown'].includes(request.folder[0]));
+  const single = groups.has('') || crossesFiles || workflowFolders;
 
   const files: HurlFile[] = [];
   const write = (fileName: string, items: typeof entries): void => {
@@ -374,19 +401,27 @@ export function toHurlFiles(collection: PostmanCollection, environment?: Postman
   }
 
   const values = new Map<string, string>();
-  for (const [key, text] of Object.entries(defaults)) values.set(names.get(key), String(text).replace(/\r?\n/g, ' '));
+  // The secrets of the environment (credentials) are never written out, not even when filled in:
+  // they are listed for --secret, which may not name a variable the file defines too.
+  const secretKeys = new Set((environment?.values || []).filter(entry => entry.enabled && entry.type === 'secret').map(entry => entry.key));
+  const secrets = new Set<string>();
+  for (const [key, text] of Object.entries(defaults)) {
+    if (secretKeys.has(key)) secrets.add(names.get(key));
+    else values.set(names.get(key), variableValue(String(text)));
+  }
   const captured = new Set(entries.flatMap(item => item.captures));
   // Hurl stops at a variable it does not know, where Postman would send the placeholder.
   for (const name of entries.flatMap(item => variablesUsed(item.text))) {
-    if (!values.has(name) && !captured.has(name)) values.set(name, '');
+    if (!values.has(name) && !secrets.has(name) && !captured.has(name)) values.set(name, variableValue(''));
   }
-  files.push({
-    path: VARIABLES_FILE,
-    content: [
-      `# Variables of ${collection.info.name.replace(/\s+/g, ' ')} for hurl --variables-file.`,
-      '# Fill in the empty ones (credentials), or pass them with --variable or --secret name=value.',
-      ...[...values].map(([key, text]) => `${key}=${text}`),
-    ].join('\n') + '\n',
-  });
+  const lines = [
+    `# Variables of ${collection.info.name.replace(/\s+/g, ' ')} for hurl --variables-file.`,
+    ...[...values].map(([key, text]) => `${key}=${text}`),
+  ];
+  if (secrets.size) {
+    lines.push('', '# Credentials: pass each with --secret name=value (or --secrets-file), or remove the "# " and fill it in.',
+      ...[...secrets].map(key => `# ${key}=`));
+  }
+  files.push({ path: VARIABLES_FILE, content: `${lines.join('\n')}\n` });
   return files;
 }

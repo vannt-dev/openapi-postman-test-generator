@@ -364,27 +364,31 @@ from an existing collection with `convert`:
 
 ```bash
 node dist/index.js generate --spec ./openapi.yaml --hurl ./generated/hurl
-node dist/index.js convert --collection ./generated/api.collection.json   --environment ./generated/api.environment.json --hurl ./generated/hurl
+node dist/index.js convert --collection ./generated/api.collection.json \
+  --environment ./generated/api.environment.json --hurl ./generated/hurl
 
 cd generated/hurl
 hurl --test --jobs 1 --variables-file vars.env --secret bearerAuth_token=... *.hurl
 ```
 
 The folder holds one `.hurl` file per tag folder of the collection (`01-pets.hurl`, `02-store.hurl`)
-and a `vars.env` for `--variables-file` with the base URL, the path parameter examples and an empty
-line for each credential. Hurl keeps a captured value inside one file, so a workflow (setup or
+and a `vars.env` for `--variables-file` with the base URL and the path parameter examples. The
+credentials of the environment are listed there as comments (`# bearerAuth_token=`), never with
+their value: pass them with `--secret`, or remove the `# ` and fill them in. Hurl runs files in
+parallel in `--test` mode and keeps a captured value inside one file, so a workflow (setup or
 teardown requests, a set operation order, or a value captured in one tag and used in another) is
-written as a single `api.hurl` in run order.
+written as a single `api.hurl` in run order, and `--jobs 1` keeps the tag files in order.
 
 Each request is one entry: the method and URL with `{{baseUrl}}` and the path parameters as Hurl
-variables, the headers, the credentials (`Authorization: Bearer {{bearerAuth_token}}`, `[BasicAuth]`
-for basic, the API key header or query entry as a variable), the query in `[QueryStringParams]`, and
-the same body as the Postman request (JSON as it is, text in a multiline string, forms in
-`[FormParams]` or `[MultipartFormData]`). Its asserts are the ones the Postman test makes that Hurl
-can write without a script:
+variables, the headers, the credentials (`Authorization: Bearer {{bearerAuth_token}}`, the `user`
+option for basic, the API key header or query entry as a variable), the query in
+`[QueryStringParams]`, and the same body as the Postman request (JSON as it is, text in a multiline
+string, forms in `[FormParams]` or `[MultipartFormData]`). Its asserts are the ones the Postman test
+makes that Hurl can write without a script:
 
 - `HTTP <code>` for the first documented 2xx (codes in ascending order, as the document's keys are
-  read), or `HTTP *` with `status >=` / `status <` for a `2XX` range or a list of accepted codes
+  read), or `HTTP *` with `status >=` and `status <` (or `<=`) for a `2XX` range or a list of
+  accepted codes
 - `duration < <ms>` for the response-time limit
 - `header "Content-Type" contains "json"` for a JSON response, and `header "<name>" exists` for each
   required response header
@@ -395,16 +399,18 @@ can write without a script:
 Things to know:
 
 - Hurl checks one status. When an operation documents several 2xx codes, the file expects the
-  first; Postman accepts any of them. A negative request that accepts several codes (401 or 403) is
-  checked as a range.
+  first; Postman accepts any of them. A request that accepts a list of codes (401 or 403) is checked
+  as the range from the lowest to the highest.
 - The full JSON Schema check is not written: nothing inside arrays (an empty list is valid),
   `oneOf`/`anyOf`, bounds, `enum` or `pattern`. The Postman, Bruno and k6 outputs check those.
-- Values configured as variable mappings or `extract` become `[Captures]`; the automatic capture of
-  `id` and `*Id` from POST responses does not, since a capture that finds nothing fails in Hurl.
+- Values configured as variable mappings or `extract` become `[Captures]`, and so do the `id` and
+  `*Id` properties the Postman script keeps from a POST response, when the response schema requires
+  them (Hurl fails an entry whose capture finds nothing).
 - A polled background job is sent again with `[Options] retry` until its status matches a success
   value. The status URL is the job's `Location` header as sent: a relative one is not resolved.
-- A Postman variable name Hurl does not accept (`pet.id`) is renamed the same way in every file and
-  in `vars.env` (`pet_id`).
+- A Postman variable name Hurl does not accept (`pet.id`, `newUuid`) is renamed the same way in
+  every file and in `vars.env` (`pet_id`). Values Hurl would read as another type (`007`, `1.50`,
+  `true`) are quoted there.
 
 Also exported as `toHurlFiles`.
 
