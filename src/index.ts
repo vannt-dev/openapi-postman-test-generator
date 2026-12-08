@@ -5,6 +5,7 @@ import { planWithProviders } from './ai';
 import { loadProjectConfig } from './config';
 import { diffSpecs, formatSpecDiff } from './diff';
 import { toBrunoCollection } from './exporters/bruno';
+import { toHurlFiles } from './exporters/hurl';
 import { toK6Script } from './exporters/k6';
 import { toPostmanV3Environment, toPostmanV3Files } from './exporters/postman-v3';
 import { OpenApiPostmanGenerator } from './generator';
@@ -17,8 +18,8 @@ type Flags = Record<string, string | boolean | string[]>;
 
 const BOOLEAN_FLAGS = new Set(['negative', 'examples', 'safe', 'ai', 'run', 'bail', 'help', 'allow-breaking', 'oauth-token']);
 const REPEATABLE_FLAGS = new Set(['env-var', 'tag', 'exclude-tag']);
-const GENERATE_FLAGS = new Set(['tag', 'exclude-tag', 'coverage', 'oauth-token', 'spec', 'out', 'env', 'config', 'profile', 'base-url', 'response-time', 'negative', 'examples', 'safe', 'ai', 'ai-provider', 'ai-fallback', 'ai-timeout', 'ai-max-output', 'model', 'plan-out', 'run', 'report-dir', 'iteration-data', 'run-timeout', 'bail', 'env-var', 'bruno', 'k6', 'format']);
-const CONVERT_FLAGS = new Set(['collection', 'environment', 'bruno', 'k6']);
+const GENERATE_FLAGS = new Set(['tag', 'exclude-tag', 'coverage', 'oauth-token', 'spec', 'out', 'env', 'config', 'profile', 'base-url', 'response-time', 'negative', 'examples', 'safe', 'ai', 'ai-provider', 'ai-fallback', 'ai-timeout', 'ai-max-output', 'model', 'plan-out', 'run', 'report-dir', 'iteration-data', 'run-timeout', 'bail', 'env-var', 'bruno', 'k6', 'hurl', 'format']);
+const CONVERT_FLAGS = new Set(['collection', 'environment', 'bruno', 'k6', 'hurl']);
 const DIFF_FLAGS = new Set(['old', 'new', 'format', 'allow-breaking']);
 const RUN_FLAGS = new Set(['collection', 'environment', 'report-dir', 'iteration-data', 'run-timeout', 'bail', 'env-var']);
 const COVERAGE_FLAGS = new Set(['run', 'coverage', 'out', 'format']);
@@ -31,7 +32,7 @@ Usage:
   openapi-postman run --collection <file> [options]
   openapi-postman diff --old <file-or-url> --new <file-or-url> [options]
   openapi-postman coverage --run <newman.json> --coverage <file> [options]
-  openapi-postman convert --collection <file> [--environment <file>] --bruno <dir> | --k6 <file>
+  openapi-postman convert --collection <file> [--environment <file>] --bruno <dir> | --k6 <file> | --hurl <dir>
 
 Generate options:
   --out <file>             Collection output (default: generated/api.collection.json, or the
@@ -61,6 +62,7 @@ Generate options:
   --run                    Run the generated collection immediately
   --bruno <directory>      Also write the tests as a Bruno collection folder
   --k6 <file>              Also write the tests as a k6 script
+  --hurl <directory>       Also write the tests as Hurl files with a vars.env
 
 Run options:
   --environment <file>     Postman environment file
@@ -75,6 +77,7 @@ Convert options (a generated collection to another tool's format):
   --environment <file>     Postman environment written by generate
   --bruno <directory>      Bruno collection folder to write
   --k6 <file>              k6 script to write
+  --hurl <directory>       Hurl files to write (and vars.env for --variables-file)
 
 Diff options:
   --format <text|json>     Output format (default: text)
@@ -277,7 +280,7 @@ function writePostmanV3(directory: string, collection: PostmanCollection): numbe
   return files.length;
 }
 
-/** Writes the Bruno folder and the k6 script when their flags are given. */
+/** Writes the Bruno folder, the k6 script and the Hurl files when their flags are given. */
 function writeOtherFormats(flags: Flags, collection: PostmanCollection, environment?: PostmanEnvironment): void {
   const brunoDirectory = stringFlag(flags, 'bruno');
   if (brunoDirectory) {
@@ -296,6 +299,14 @@ function writeOtherFormats(flags: Flags, collection: PostmanCollection, environm
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, toK6Script(collection, environment, { fileName: path.basename(target) }), 'utf8');
     console.log(`k6:           ${target}`);
+  }
+  const hurlDirectory = stringFlag(flags, 'hurl');
+  if (hurlDirectory) {
+    const directory = path.resolve(hurlDirectory);
+    const files = toHurlFiles(collection, environment);
+    fs.mkdirSync(directory, { recursive: true });
+    for (const file of files) fs.writeFileSync(path.join(directory, file.path), file.content, 'utf8');
+    console.log(`Hurl:         ${directory} (${files.length} files)`);
   }
 }
 
@@ -316,7 +327,9 @@ function convert(flags: Flags): void {
   validateFlags(flags, CONVERT_FLAGS);
   const collectionFile = stringFlag(flags, 'collection');
   if (!collectionFile) throw new Error('--collection is required');
-  if (!stringFlag(flags, 'bruno') && !stringFlag(flags, 'k6')) throw new Error('Give --bruno <directory>, --k6 <file>, or both');
+  if (!stringFlag(flags, 'bruno') && !stringFlag(flags, 'k6') && !stringFlag(flags, 'hurl')) {
+    throw new Error('Give --bruno <directory>, --k6 <file>, --hurl <directory>, or several');
+  }
   const collection = readJsonFile<PostmanCollection>(collectionFile, 'Collection');
   if (!Array.isArray(collection.item) || !collection.info?.name) throw new Error(`Not a Postman collection: ${path.resolve(collectionFile)}`);
   const environmentFile = stringFlag(flags, 'environment');

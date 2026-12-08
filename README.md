@@ -46,6 +46,7 @@ The core generator is deterministic. An optional AI planner uses structured mode
 - Built-in OpenAI SDK, Codex CLI, Claude Code, and Antigravity CLI adapters
 - `diff` command that lists the changes between two versions of a spec and fails on the ones that break clients
 - The same tests as a [Bruno](https://www.usebruno.com/) collection folder or a [k6](https://k6.io/) script, with the same checks, variable capture and job polling
+- [Hurl](#hurl-output) files with the status, Content-Type and required-property checks written as Hurl asserts
 - Optional [Postman Collection v3](#postman-collection-v3-output) output, the YAML folder Postman v12 keeps in Git, for the Postman CLI
 - Safe custom-command adapter and a public provider registry for future integrations
 
@@ -356,6 +357,57 @@ Things to know:
 
 Also exported as `toBrunoCollection` and `toK6Script`.
 
+## Hurl output
+
+`--hurl <directory>` writes the tests as plain-text [Hurl](https://hurl.dev) files, from `generate` or
+from an existing collection with `convert`:
+
+```bash
+node dist/index.js generate --spec ./openapi.yaml --hurl ./generated/hurl
+node dist/index.js convert --collection ./generated/api.collection.json   --environment ./generated/api.environment.json --hurl ./generated/hurl
+
+cd generated/hurl
+hurl --test --jobs 1 --variables-file vars.env --secret bearerAuth_token=... *.hurl
+```
+
+The folder holds one `.hurl` file per tag folder of the collection (`01-pets.hurl`, `02-store.hurl`)
+and a `vars.env` for `--variables-file` with the base URL, the path parameter examples and an empty
+line for each credential. Hurl keeps a captured value inside one file, so a workflow (setup or
+teardown requests, a set operation order, or a value captured in one tag and used in another) is
+written as a single `api.hurl` in run order.
+
+Each request is one entry: the method and URL with `{{baseUrl}}` and the path parameters as Hurl
+variables, the headers, the credentials (`Authorization: Bearer {{bearerAuth_token}}`, `[BasicAuth]`
+for basic, the API key header or query entry as a variable), the query in `[QueryStringParams]`, and
+the same body as the Postman request (JSON as it is, text in a multiline string, forms in
+`[FormParams]` or `[MultipartFormData]`). Its asserts are the ones the Postman test makes that Hurl
+can write without a script:
+
+- `HTTP <code>` for the first documented 2xx (codes in ascending order, as the document's keys are
+  read), or `HTTP *` with `status >=` / `status <` for a `2XX` range or a list of accepted codes
+- `duration < <ms>` for the response-time limit
+- `header "Content-Type" contains "json"` for a JSON response, and `header "<name>" exists` for each
+  required response header
+- the response schema, lite: the body type (`jsonpath "$" isCollection`), then for every required
+  property `jsonpath "$.name" exists` and its type (`isString`, `isInteger`, `isNumber`,
+  `isBoolean`, `isCollection`), followed into required objects. `allOf` parts are merged.
+
+Things to know:
+
+- Hurl checks one status. When an operation documents several 2xx codes, the file expects the
+  first; Postman accepts any of them. A negative request that accepts several codes (401 or 403) is
+  checked as a range.
+- The full JSON Schema check is not written: nothing inside arrays (an empty list is valid),
+  `oneOf`/`anyOf`, bounds, `enum` or `pattern`. The Postman, Bruno and k6 outputs check those.
+- Values configured as variable mappings or `extract` become `[Captures]`; the automatic capture of
+  `id` and `*Id` from POST responses does not, since a capture that finds nothing fails in Hurl.
+- A polled background job is sent again with `[Options] retry` until its status matches a success
+  value. The status URL is the job's `Location` header as sent: a relative one is not resolved.
+- A Postman variable name Hurl does not accept (`pet.id`) is renamed the same way in every file and
+  in `vars.env` (`pet_id`).
+
+Also exported as `toHurlFiles`.
+
 ## Postman Collection v3 output
 
 Postman v12 keeps collections in Git as [Collection format 3.0.0](https://learning.postman.com/docs/use/use-collections/collections-schemas/): a folder of YAML files instead of one JSON file. `--format v3` writes the tests in that form. The default stays v2.1.
@@ -379,7 +431,7 @@ Things to know:
 - The requests, headers, query parameters, bodies, credentials and test scripts are the same as in the v2.1 file, written in the shapes of the [published v3.0.0 schema](https://schema.postman.com/collection/json/v3.0.0/draft-07/collection.json). The tests check the output against that schema.
 - The schema describes the collection as one document. How it is split into files, and the `order` field, come from Postman's documentation and from the files `postman collection migrate` writes.
 - With `--format v3` the environment marks no value as `secret`. In a v3 run the Postman CLI (1.94) leaves a value marked `secret` as `{{name}}`, even when it is given with `--env-var`.
-- Bruno, k6 and `--coverage` output work as with v2.1. `coverage --run` reads a Newman report, so it needs a v2.1 run.
+- Bruno, k6, Hurl and `--coverage` output work as with v2.1. `coverage --run` reads a Newman report, so it needs a v2.1 run.
 
 Also exported as `toPostmanV3Collection` (one schema-shaped document), `toPostmanV3Files` and `toPostmanV3Environment`.
 
