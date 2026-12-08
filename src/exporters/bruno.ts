@@ -51,7 +51,7 @@ const BRUNO_HOST_SOURCE = `function postmanHost(requestName, requestUrl) {
 /** Name of the folder that holds requests which sit beside folders at the top of a collection. */
 const LOOSE_FOLDER = 'Requests';
 
-function slug(name: string): string {
+export function slug(name: string): string {
   const cleaned = name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')

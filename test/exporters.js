@@ -374,7 +374,7 @@ function testFlattenAndCli() {
       try { execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', stdio: 'pipe' }); } catch (error) { return error.stderr; }
       return '';
     };
-    assert.match(fails(['convert', '--collection', collectionPath]), /Give --bruno <directory>, --k6 <file>, or both/);
+    assert.match(fails(['convert', '--collection', collectionPath]), /Give --bruno <directory>, --k6 <file>, --hurl <directory>, or several/);
     assert.match(fails(['convert', '--collection', path.join(temp, 'missing.json'), '--k6', 'x.js']), /Collection file not found/);
     assert.match(fails(['convert', '--collection', environmentPath, '--k6', 'x.js']), /Not a Postman collection/);
     // generate writes them too, next to the Postman files.

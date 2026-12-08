@@ -4,6 +4,8 @@ export { diffSpecs, formatSpecDiff } from './diff';
 export type { ChangeSeverity, SpecChange, SpecDiff } from './diff';
 export { toBrunoCollection } from './exporters/bruno';
 export type { BrunoFile } from './exporters/bruno';
+export { toHurlFiles } from './exporters/hurl';
+export type { HurlFile } from './exporters/hurl';
 export { toK6Script } from './exporters/k6';
 export type { K6Options } from './exporters/k6';
 export { postmanV3FileName, toPostmanV3Collection, toPostmanV3Environment, toPostmanV3Files } from './exporters/postman-v3';
