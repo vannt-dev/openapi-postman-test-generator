@@ -3,7 +3,7 @@
 // Hurl part is skipped, unless --require-hurl is given. The same collections also run through
 // Newman first, which shows the servers answer the way the specs describe.
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -202,14 +202,17 @@ function secretArgs(directory) {
     .flatMap(match => ['--secret', `${match[1]}=${match[1] === 'basicAuth_username' ? 'u' : 'x'}`]);
 }
 
-function runHurl(directory, label) {
+/** Runs hurl without blocking: the servers it calls live in this process. */
+async function runHurl(directory, label) {
   const files = fs.readdirSync(directory).filter(name => name.endsWith('.hurl')).sort().map(name => path.join(directory, name));
   const args = ['--test', '--jobs', '1', '--variables-file', path.join(directory, 'vars.env'), ...secretArgs(directory), ...files];
-  console.log(`$ hurl ${args.map(arg => path.isAbsolute(arg) ? path.relative(process.cwd(), arg) : arg).join(' ')}`);
-  const result = spawnSync(hurlBinary, args, { encoding: 'utf8' });
-  process.stdout.write(result.stdout || '');
-  process.stderr.write(result.stderr || '');
-  assert.equal(result.status, 0, `hurl --test failed for ${label}`);
+  console.log(`$ hurl ${args.join(' ')}`);
+  const status = await new Promise((resolve, reject) => {
+    const child = spawn(hurlBinary, args, { stdio: 'inherit' });
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  assert.equal(status, 0, `hurl --test failed for ${label}`);
 }
 
 async function main() {
@@ -235,7 +238,7 @@ async function main() {
     fs.writeFileSync(environmentPath, JSON.stringify(environment));
     const newman = await runCollection({ collection: collectionPath, environment: environmentPath, reportDir: path.join(petstoreDir, 'reports') });
     assert.equal(newman.failures, 0, 'the petstore server answers as the Postman tests expect');
-    if (version) runHurl(path.join(petstoreDir, 'hurl'), 'petstore');
+    if (version) await runHurl(path.join(petstoreDir, 'hurl'), 'petstore');
 
     // ---- the feature document: one api.hurl, since it has a setup request and captures
     const features = await listen(featureHandler());
@@ -256,7 +259,7 @@ async function main() {
       reportDir: path.join(featureDir, 'reports'),
     });
     assert.equal(featureNewman.failures, 0, 'the feature server answers as the Postman tests expect');
-    if (version) runHurl(path.join(featureDir, 'hurl'), 'features');
+    if (version) await runHurl(path.join(featureDir, 'hurl'), 'features');
   } finally {
     for (const server of servers) server.close();
     fs.rmSync(temp, { recursive: true, force: true });
