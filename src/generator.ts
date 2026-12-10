@@ -892,6 +892,7 @@ export class OpenApiPostmanGenerator {
           }
           if (body.mode === 'formdata') body.formdata = next;
           else body.urlencoded = next;
+          this.keepFormContentType(clone.request);
         }
         if (event) clone.event = [event];
         output.push(clone);
@@ -1109,6 +1110,24 @@ export class OpenApiPostmanGenerator {
     return this.resolvedSchema(schema);
   }
 
+  // A form body with no field left to send goes out with no Content-Type, and a server that checks the
+  // type first answers 415 where the negative test expects 400 or 422. The urlencoded type is written
+  // by hand; an empty multipart body becomes a raw multipart message that still carries its boundary.
+  private keepFormContentType(request: PostmanItem['request']): void {
+    const body = request?.body;
+    if (!request || !body || (body.mode !== 'urlencoded' && body.mode !== 'formdata')) return;
+    const entries = body.mode === 'formdata' ? body.formdata : body.urlencoded;
+    if ((entries || []).some(item => !item.disabled)) return;
+    request.header = request.header.filter(item => item.key.toLowerCase() !== 'content-type');
+    if (body.mode === 'urlencoded') {
+      request.header.push({ key: 'Content-Type', value: 'application/x-www-form-urlencoded' });
+      return;
+    }
+    const boundary = 'negative-test-boundary';
+    request.header.push({ key: 'Content-Type', value: `multipart/form-data; boundary=${boundary}` });
+    request.body = { mode: 'raw', raw: `--${boundary}--\r\n`, options: { raw: { language: 'text' } } };
+  }
+
   private parameterNegativeVariant(
     positive: PostmanItem,
     operationId: string,
@@ -1161,6 +1180,7 @@ export class OpenApiPostmanGenerator {
       if (remove) {
         if (request.body.mode === 'formdata') request.body.formdata = entries.filter(item => item.key !== parameter.name);
         else request.body.urlencoded = entries.filter(item => item.key !== parameter.name);
+        this.keepFormContentType(request);
       } else {
         const item = entries.find(entry => entry.key === parameter.name);
         if (item) Object.assign(item, { value: replacement, disabled: false });

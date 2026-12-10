@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `--negative`: a missing-field variant that leaves no form field to send now keeps its `Content-Type`. An empty form body went out without one, so a server that checks the type first answered 415 where the test expects 400 or 422. An empty urlencoded body gets `application/x-www-form-urlencoded`; an empty multipart body is sent as a well-formed empty multipart message with its boundary. Swagger 2.0 `formData` and OpenAPI 3 form bodies alike.
+- Dependencies: node-forge (used by Newman, dev only) is held at 1.4.4 or newer, which fixes the multi-prime RSA key advisory (Dependabot alert #42).
+
 ## 0.14.0 - 2026-12-10
 
 - `generate --hurl <directory>` and `convert --hurl <directory>` write the tests as plain-text [Hurl](https://hurl.dev) files: one `.hurl` file per tag folder (a workflow with setup, teardown, a set order or values carried between tags becomes one `api.hurl` in run order) and a `vars.env` for `hurl --variables-file` with the base URL and path parameter examples. Credentials are listed there as `# name=` for `--secret`, never with their value. Each request keeps its headers, credentials, query and body, and its checks become Hurl asserts: the status, the response time, the JSON `Content-Type`, required response headers and every required response property with its type. Variable mappings, `extract` values and the `id` of a created resource become captures, and a polled job retries. Library users get `toHurlFiles`. See "Hurl output" in the README.
