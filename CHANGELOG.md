@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-10
+
+- `generate --hurl <directory>` and `convert --hurl <directory>` write the tests as plain-text [Hurl](https://hurl.dev) files: one `.hurl` file per tag folder (a workflow with setup, teardown, a set order or values carried between tags becomes one `api.hurl` in run order) and a `vars.env` for `hurl --variables-file` with the base URL and path parameter examples. Credentials are listed there as `# name=` for `--secret`, never with their value. Each request keeps its headers, credentials, query and body, and its checks become Hurl asserts: the status, the response time, the JSON `Content-Type`, required response headers and every required response property with its type. Variable mappings, `extract` values and the `id` of a created resource become captures, and a polled job retries. Library users get `toHurlFiles`. See "Hurl output" in the README.
+- `--negative`: a variant that puts a bad value into an optional query parameter, header or form field now sends it. The entry used to stay switched off like other optional entries, so the check ran against a valid request and failed on a correct server. Other optional entries stay as they were.
+- `--negative` on a Swagger 2.0 document now reads the bounds a query, header, path or form parameter carries on itself (`minimum`, `maximum`, `exclusiveMinimum`/`exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `multipleOf`, `minItems`/`maxItems`/`uniqueItems`). **Behaviour change:** collections generated with `--negative` from such a document carry new `[Negative] <request> - out-of-range <parameter>` requests (expecting 400, 404 or 422). OpenAPI 3 documents and the positive requests do not change.
+
 ## 0.13.0 - 2026-12-07
 
 - OpenAPI 3.2: the `query` operation and the methods under `additionalOperations` (COPY, PURGE and the like) get requests, tests, coverage and `diff` entries, sent with their own method. A 3.2 document is read with its references resolved but is not validated against a schema (Swagger Parser has none for 3.2 yet), and `generate` says so in a warning. In Bruno output such a method is written as `http { method: QUERY ... }`.
