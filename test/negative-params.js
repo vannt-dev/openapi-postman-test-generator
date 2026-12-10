@@ -174,4 +174,59 @@ const field = (item, key) => (item.request.body.urlencoded || item.request.body.
   assert.ok(defaults.some(item => item.name === '[Negative] updatePet - out-of-range age'), names);
 }
 
+
+// ---- A missing-field variant that leaves no form field to send keeps its Content-Type: an empty
+// form body is sent with none, and a server that checks the type first answers 415, not 400.
+{
+  const contentType = item => (item.request.header.find(entry => entry.key.toLowerCase() === 'content-type' && !entry.disabled) || {}).value;
+  const swagger = {
+    swagger: '2.0', info: { title: 'Forms', version: '1' }, host: 'localhost', basePath: '/', schemes: ['http'],
+    paths: {
+      '/plain': { post: { operationId: 'plainForm', consumes: ['application/x-www-form-urlencoded'],
+        parameters: [{ in: 'formData', name: 'name', type: 'string', required: true }],
+        responses: { 201: { description: 'ok' }, 400: { description: 'bad' } } } },
+      '/multi': { post: { operationId: 'multiForm', consumes: ['multipart/form-data'],
+        parameters: [{ in: 'formData', name: 'name', type: 'string', required: true }],
+        responses: { 201: { description: 'ok' }, 400: { description: 'bad' } } } },
+      '/two': { post: { operationId: 'twoFields', consumes: ['application/x-www-form-urlencoded'],
+        parameters: [
+          { in: 'formData', name: 'name', type: 'string', required: true },
+          { in: 'formData', name: 'tag', type: 'string', required: true },
+        ],
+        responses: { 201: { description: 'ok' }, 400: { description: 'bad' } } } },
+    },
+  };
+  const items = flatten(new OpenApiPostmanGenerator(swagger, { includeNegative: true }).generate().item);
+
+  const plain = byName(items, '[Negative] plainForm - missing name');
+  assert.deepEqual(plain.request.body.urlencoded, []);
+  assert.equal(contentType(plain), 'application/x-www-form-urlencoded', 'empty urlencoded keeps its type');
+
+  // An empty multipart body is still a well-formed multipart message with its boundary.
+  const multi = byName(items, '[Negative] multiForm - missing name');
+  assert.equal(multi.request.body.mode, 'raw');
+  const boundary = /boundary=(\S+)/.exec(contentType(multi) || '');
+  assert.ok(boundary && contentType(multi).startsWith('multipart/form-data;'), `multipart type: ${contentType(multi)}`);
+  assert.equal(multi.request.body.raw, `--${boundary[1]}--\r\n`);
+
+  // While another field is still sent, the runner writes the type itself: nothing is added.
+  const two = byName(items, '[Negative] twoFields - missing name');
+  assert.equal(two.request.body.urlencoded.length, 1);
+  assert.equal(contentType(two), undefined);
+  assert.equal(contentType(byName(items, 'plainForm')), undefined, 'positive request unchanged');
+
+  // OpenAPI 3: a body field removed by the missing-field variant.
+  const oas = {
+    openapi: '3.0.3', info: { title: 'Forms', version: '1' },
+    paths: { '/only': { post: { operationId: 'onlyField',
+      requestBody: { required: true, content: { 'application/x-www-form-urlencoded': { schema: {
+        type: 'object', required: ['name'], properties: { name: { type: 'string' } } } } } },
+      responses: { 201: { description: 'ok' }, 400: { description: 'bad' } } } } },
+  };
+  const oasItems = flatten(new OpenApiPostmanGenerator(oas, { includeNegative: true }).generate().item);
+  const only = byName(oasItems, '[Negative] onlyField - missing name');
+  assert.deepEqual(only.request.body.urlencoded, []);
+  assert.equal(contentType(only), 'application/x-www-form-urlencoded');
+}
+
 console.log('Negative parameter tests passed');
