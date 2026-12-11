@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 - 2026-12-12
 
 - `--negative`: a missing-field variant that leaves no form field to send now keeps its `Content-Type`. An empty form body went out without one, so a server that checks the type first answered 415 where the test expects 400 or 422. An empty urlencoded body gets `application/x-www-form-urlencoded`; an empty multipart body is sent as a well-formed empty multipart message with its boundary. Swagger 2.0 `formData` and OpenAPI 3 form bodies alike.
 - Dependencies: node-forge (used by Newman, dev only) is held at 1.4.4 or newer, which fixes the multi-prime RSA key advisory (Dependabot alert #42).
