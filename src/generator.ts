@@ -769,8 +769,25 @@ export class OpenApiPostmanGenerator {
     if (media?.example !== undefined) return media.example;
     const mediaNamedExample = this.firstNamedExample(media);
     if (mediaNamedExample !== undefined) return mediaNamedExample;
-    const schema: Schema = media?.schema || p.schema || { type: p.type, format: p.format, items: p.items, default: p.default, enum: p.enum };
-    return exampleFor(schema, this.resolveSchema);
+    const schema = media?.schema || p.schema;
+    return schema ? exampleFor(schema, this.resolveSchema) : this.swaggerParameterExample(p);
+  }
+
+  // A Swagger 2.0 parameter keeps its bounds on itself. The example honours them; when that fails
+  // (a pattern the generator cannot match, say) it drops the pattern, then the bounds, so the value
+  // is never worse than one built from the type alone. A file field is sent empty, as a binary is.
+  private swaggerParameterExample(p: Parameter): unknown {
+    if (p.type === 'file') return '';
+    const strict = this.parameterSchema(p);
+    const unpatterned: Schema = { ...strict, pattern: undefined, items: strict.items && { ...strict.items, pattern: undefined } };
+    for (const schema of [strict, unpatterned]) {
+      try {
+        return exampleFor(schema, this.resolveSchema);
+      } catch {
+        // Try a looser schema.
+      }
+    }
+    return exampleFor({ type: p.type, format: p.format, items: p.items, default: p.default, enum: p.enum }, this.resolveSchema);
   }
 
   private mappedVariableFor(operationId: string, field: string): string | undefined {
