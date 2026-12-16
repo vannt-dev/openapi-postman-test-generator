@@ -36,6 +36,9 @@ for (const [pattern, extra] of [
 assert.equal(exampleFor({ type: 'string', pattern: '^[a-z]+$' }, none), 'test');
 // Beyond the generator (a look-ahead): exampleFor still asks for an explicit example.
 assert.throws(() => exampleFor({ type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]{8}$' }, none), /provide an explicit example/);
+// So are Unicode property escapes and values too long to build.
+assert.throws(() => exampleFor({ type: 'string', pattern: '^\\p{L}+$' }, none), /provide an explicit example/);
+assert.throws(() => exampleFor({ type: 'string', pattern: '^((a{1000}){1000}){1000}$' }, none), /provide an explicit example/);
 
 // ---- OpenAPI 3 body: nested, array item and $ref patterns are met
 {

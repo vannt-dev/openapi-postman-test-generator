@@ -1,6 +1,7 @@
 /**
  * A string that matches a schema `pattern` within the length bounds, or undefined when the pattern
- * uses syntax this small builder does not handle (look-arounds, back-references) or no string fits.
+ * uses syntax this small builder does not handle (look-arounds, back-references, `\p{...}`) or no
+ * string fits.
  * It covers the common shapes: literals, classes, escapes, groups, alternation and quantifiers. The
  * result is always checked with the real RegExp, so a wrong guess is never returned.
  */
@@ -11,17 +12,18 @@ export function patternExample(pattern: string, minLength = 0, maxLength = Infin
   } catch {
     return undefined;
   }
-  let tree: Node;
+  let value: string | undefined;
   try {
     const parser = new Parser(pattern);
-    tree = parser.alternation();
+    const tree = parser.alternation();
     if (!parser.done()) return undefined;
+    const shortest = build(tree, { extra: 0 });
+    if (shortest === undefined) return undefined;
+    value = build(tree, { extra: Math.max(0, minLength - shortest.length) });
   } catch {
+    // Unsupported syntax, or a value too long to build.
     return undefined;
   }
-  const shortest = build(tree, { extra: 0 });
-  if (shortest === undefined) return undefined;
-  const value = build(tree, { extra: Math.max(0, minLength - shortest.length) });
   if (value === undefined || value.length < minLength || value.length > maxLength || !regex.test(value)) return undefined;
   return value;
 }
@@ -114,7 +116,8 @@ class Parser {
 
   private escape(): Node {
     const char = this.source[this.index];
-    if (char === undefined || /[1-9k]/.test(char)) return unsupported();
+    // Back-references, and Unicode property escapes (a literal `p` without the `u` flag).
+    if (char === undefined || /[1-9kpP]/.test(char)) return unsupported();
     if (char === 'b' || char === 'B') {
       this.index++;
       return { kind: 'empty' };

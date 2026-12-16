@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Positive requests: a string with a `pattern` now gets a value that matches it, in request bodies and in parameters (OpenAPI 3 and Swagger 2.0). A body such as `{ "currency": "^[A-Z]{3}$" }` used to stop `generate` with "provide an explicit example", and a Swagger 2.0 parameter was sent with a value that did not match. When a pattern is beyond the generator (a look-ahead or a back-reference), a body is still written without that pattern and a Swagger 2.0 parameter is still sent, and a warning names the operation and field so an explicit example can be added. An OpenAPI 3 parameter with such a pattern still asks for an explicit example.
+- Positive requests: a string with a `pattern` now gets a value that matches it, in request bodies and in parameters (OpenAPI 3 and Swagger 2.0). A body such as `{ "currency": "^[A-Z]{3}$" }` used to stop `generate` with "provide an explicit example", and a Swagger 2.0 parameter was sent with a value that did not match. When a pattern is beyond the generator (a look-ahead or a back-reference), a body is still written without that pattern and a Swagger 2.0 parameter is still sent, and a warning names the operation (and the parameter or form field) so an explicit example can be added. An OpenAPI 3 parameter with such a pattern still asks for an explicit example.
 - Positive requests: a `default` outside the schema's own bounds (`minimum`, `maxLength`, `pattern`, `enum`, ...) is no longer used as the example; a value inside the bounds is built instead. Such a default used to stop `generate` (OpenAPI 3) or be sent as-is (Swagger 2.0 parameters).
 
 ## 0.14.1 - 2026-12-12
