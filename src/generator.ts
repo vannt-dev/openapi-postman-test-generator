@@ -358,7 +358,7 @@ export class OpenApiPostmanGenerator {
     let rawPath = route;
     for (const parameter of params) {
       const mappedVariable = this.mappedVariableFor(operationId, parameter.name);
-      const example = mappedVariable ? `{{${mappedVariable}}}` : this.parameterExample(parameter);
+      const example = mappedVariable ? `{{${mappedVariable}}}` : this.parameterExample(parameter, operationId);
       const value = this.serializeParameter(parameter, example);
       if (parameter.in === 'path') {
         const variableName = mappedVariable || parameter.name;
@@ -431,7 +431,7 @@ export class OpenApiPostmanGenerator {
     if (formParams.length) {
       const multipart = (operation.consumes || this.spec.consumes || []).includes('multipart/form-data');
       const entries: PostmanFormEntry[] = formParams.map(p => ({
-        key: p.name, value: String(this.parameterExample(p)),
+        key: p.name, value: String(this.parameterExample(p, operationId)),
         type: p.type === 'file' ? 'file' : 'text', disabled: !p.required,
       }));
       headers.push({ key: 'Accept', value: this.preferredResponseType(operation) });
@@ -451,7 +451,7 @@ export class OpenApiPostmanGenerator {
       const resolved = schema ? this.resolvedSchema(schema) : undefined;
       const entries: PostmanFormEntry[] = Object.entries(resolved?.properties || {}).map(([key, property]) => ({
         key,
-        value: property.format === 'binary' ? '' : String(exampleFor(property, this.resolveSchema)),
+        value: property.format === 'binary' ? '' : String(this.bodySchemaExample(property, `form field ${key} of ${operationId}`)),
         type: property.format === 'binary' ? 'file' : 'text',
         disabled: resolved?.required ? !resolved.required.includes(key) : true,
       }));
@@ -459,7 +459,8 @@ export class OpenApiPostmanGenerator {
         ? { mode: 'formdata', formdata: entries }
         : { mode: 'urlencoded', urlencoded: entries };
     }
-    let example = bodyExample ? bodyExample.value : media?.example ?? this.firstNamedExample(media) ?? exampleFor(schema!, this.resolveSchema);
+    let example = bodyExample ? bodyExample.value : media?.example ?? this.firstNamedExample(media)
+      ?? this.bodySchemaExample(schema!, `the request body of ${operationId}`);
     if (example && typeof example === 'object' && !Array.isArray(example)) {
       example = this.applyMappingsToBody(example as Record<string, unknown>, operationId);
     }
@@ -761,7 +762,28 @@ export class OpenApiPostmanGenerator {
     return [...merged.values()];
   }
 
-  private parameterExample(p: Parameter): unknown {
+  // A body pattern the generator cannot meet does not abort the whole collection: the body is built
+  // as if that pattern were absent, and a warning asks for an explicit example.
+  private bodySchemaExample(schema: Schema, label: string): unknown {
+    try {
+      return exampleFor(schema, this.resolveSchema);
+    } catch (error) {
+      let value: unknown;
+      try {
+        value = exampleFor(schema, this.resolveSchema, { loosePatterns: true });
+      } catch {
+        throw error;
+      }
+      this.warn(`No generated value matches a pattern in ${label}; provide an explicit example.`);
+      return value;
+    }
+  }
+
+  private warn(message: string): void {
+    if (!this.warnings.includes(message)) this.warnings.push(message);
+  }
+
+  private parameterExample(p: Parameter, operationId: string): unknown {
     if (p.example !== undefined) return p.example;
     const namedExample = p.examples && Object.values(p.examples)[0]?.value;
     if (namedExample !== undefined) return namedExample;
@@ -770,22 +792,27 @@ export class OpenApiPostmanGenerator {
     const mediaNamedExample = this.firstNamedExample(media);
     if (mediaNamedExample !== undefined) return mediaNamedExample;
     const schema = media?.schema || p.schema;
-    return schema ? exampleFor(schema, this.resolveSchema) : this.swaggerParameterExample(p);
+    return schema ? exampleFor(schema, this.resolveSchema) : this.swaggerParameterExample(p, operationId);
   }
 
   // A Swagger 2.0 parameter keeps its bounds on itself. The example honours them; when that fails
   // (a pattern the generator cannot match, say) it drops the pattern, then the bounds, so the value
-  // is never worse than one built from the type alone. A file field is sent empty, as a binary is.
-  private swaggerParameterExample(p: Parameter): unknown {
+  // is never worse than one built from the type alone, and a warning says it may be rejected. A file
+  // field is sent empty, as a binary is.
+  private swaggerParameterExample(p: Parameter, operationId: string): unknown {
     if (p.type === 'file') return '';
     const strict = this.parameterSchema(p);
+    try {
+      return exampleFor(strict, this.resolveSchema);
+    } catch {
+      this.warn(`No generated value of parameter ${p.name} of ${operationId} meets its pattern and bounds; `
+        + 'provide an explicit example.');
+    }
     const unpatterned: Schema = { ...strict, pattern: undefined, items: strict.items && { ...strict.items, pattern: undefined } };
-    for (const schema of [strict, unpatterned]) {
-      try {
-        return exampleFor(schema, this.resolveSchema);
-      } catch {
-        // Try a looser schema.
-      }
+    try {
+      return exampleFor(unpatterned, this.resolveSchema);
+    } catch {
+      // Fall back to the type alone.
     }
     return exampleFor({ type: p.type, format: p.format, items: p.items, default: p.default, enum: p.enum }, this.resolveSchema);
   }

@@ -76,8 +76,9 @@ const lengthIn = (label, value, min, max) => {
   const word = query(item, 'word')[0];
   assert.match(word, /^[a-z]+$/, 'query word matches its pattern');
   lengthIn('query word', word, 5, Infinity);
-  lengthIn('query cc (pattern not satisfiable, length kept)', query(item, 'cc')[0], 3, 3);
-  lengthIn('header X-Ref (pattern not satisfiable, length kept)', header(item, 'X-Ref'), 0, 6);
+  assert.match(query(item, 'cc')[0], /^[A-Z]{3}$/, 'query cc matches its pattern');
+  assert.match(header(item, 'X-Ref'), /^REF-[0-9]+$/, 'header X-Ref matches its pattern');
+  lengthIn('header X-Ref', header(item, 'X-Ref'), 0, 6);
   const upload = item.request.body.formdata.find(entry => entry.key === 'upload');
   assert.equal(upload.type, 'file');
   assert.equal(upload.value, '');
@@ -107,8 +108,8 @@ const lengthIn = (label, value, min, max) => {
   assert.equal(body.e, 'x');
 }
 
-// ---- OpenAPI 3 is unchanged: a parameter schema still carries its bounds, and an unsatisfiable
-// pattern still asks for an explicit example
+// ---- OpenAPI 3: a parameter schema still carries its bounds, and a pattern beyond the generator
+// still asks for an explicit example
 {
   const base = { openapi: '3.0.3', info: { title: 'OAS', version: '1' } };
   const bounded = { ...base, paths: { '/a': { get: { operationId: 'a', parameters: [
@@ -117,7 +118,7 @@ const lengthIn = (label, value, min, max) => {
   const [item] = flatten(new OpenApiPostmanGenerator(bounded).generate().item);
   assert.equal(query(item, 'limit')[0], '10');
   const patterned = { ...base, paths: { '/a': { get: { operationId: 'a', parameters: [
-    { name: 'cc', in: 'query', required: true, schema: { type: 'string', pattern: '^[A-Z]{3}$' } },
+    { name: 'cc', in: 'query', required: true, schema: { type: 'string', pattern: '^(?=.*Q)[A-Z]{3}$' } },
   ], responses: { 200: { description: 'ok' } } } } } };
   assert.throws(() => new OpenApiPostmanGenerator(patterned).generate(), /provide an explicit example/);
 }
