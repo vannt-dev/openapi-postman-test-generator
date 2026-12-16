@@ -1,12 +1,19 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Schema } from '../types';
 
+export interface ExampleOptions {
+  /** Accept a string that misses its `pattern` (the caller warns), instead of failing. */
+  loosePatterns?: boolean;
+}
+
 /** Check synthesized requests after composition, where individually valid parts can conflict. */
-export function matchesExample(value: unknown, input: Schema, resolve: (schema: Schema) => Schema, depth = 0): boolean {
+export function matchesExample(
+  value: unknown, input: Schema, resolve: (schema: Schema) => Schema, depth = 0, options: ExampleOptions = {},
+): boolean {
   if (depth > 24) return false;
   const schema = input.$ref ? resolve(input) : input;
-  if (schema.$ref) return matchesExample(value, schema, resolve, depth + 1);
-  const matches = (part: Schema, candidate = value): boolean => matchesExample(candidate, part, resolve, depth + 1);
+  if (schema.$ref) return matchesExample(value, schema, resolve, depth + 1, options);
+  const matches = (part: Schema, candidate = value): boolean => matchesExample(candidate, part, resolve, depth + 1, options);
   if (schema.const !== undefined && !isDeepStrictEqual(value, schema.const)) return false;
   if (schema.enum && !schema.enum.some(item => isDeepStrictEqual(value, item))) return false;
   if (schema.allOf && !schema.allOf.every(part => matches(part))) return false;
@@ -35,7 +42,7 @@ export function matchesExample(value: unknown, input: Schema, resolve: (schema: 
   if (typeof value === 'string') {
     const length = [...value].length;
     if (length < (schema.minLength ?? 0) || length > (schema.maxLength ?? Infinity)) return false;
-    if (schema.pattern && !new RegExp(schema.pattern).test(value)) return false;
+    if (schema.pattern && !options.loosePatterns && !new RegExp(schema.pattern).test(value)) return false;
   }
   if (Array.isArray(value)) {
     if (value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? Infinity)) return false;

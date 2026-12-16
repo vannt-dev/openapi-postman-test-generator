@@ -145,8 +145,9 @@ const flatten = items => items.flatMap(item => item.request ? [item] : flatten(i
   assert.deepEqual(exampleFor({ type: 'array', minItems: 2, uniqueItems: true, items: { enum: ['a', 'b'] } }, resolve), ['a', 'b']);
   for (const schema of [
     { type: 'integer', minimum: 2, maximum: 1 }, { type: 'string', minLength: 5, maxLength: 2 },
-    { type: 'array', minItems: 3, maxItems: 2 }, { type: 'string', pattern: '^\\d+$' },
+    { type: 'array', minItems: 3, maxItems: 2 }, { type: 'string', pattern: '^(?=.*x)\\d+$' },
   ]) assert.throws(() => exampleFor(schema, resolve), /explicit example/);
+  assert.equal(exampleFor({ type: 'string', pattern: '^\\d+$' }, resolve), '0');
 }
 
 // Response-only requirements survive references, nesting, and allOf composition.
@@ -185,13 +186,14 @@ const flatten = items => items.flatMap(item => item.request ? [item] : flatten(i
   assert.equal(values.find(item => item.key === 'absent').value, '');
 }
 
-// Composition and explicit defaults must not silently produce invalid positive requests.
+// Composition and explicit defaults must not silently produce invalid positive requests: a default
+// that breaks the bounds is passed over and a value inside them is built instead.
 {
   const resolve = schema => schema.$ref === '#/Id' ? { type: 'integer', readOnly: true } : schema;
+  assert.equal(exampleFor({ type: 'integer', maximum: 0, default: 1 }, resolve), 0);
   assert.deepEqual(exampleFor({ type: 'object', required: ['id'], properties: { id: { $ref: '#/Id' } } }, resolve), {});
   assert.equal(exampleFor({ allOf: [{ type: 'integer', minimum: 2 }, { maximum: 4 }] }, resolve), 2);
   for (const schema of [
-    { type: 'integer', maximum: 0, default: 1 },
     { type: 'array', minItems: 2, uniqueItems: true, items: { enum: ['a', 'a'] } },
     { allOf: [{ type: 'integer', minimum: 2 }, { maximum: 1 }] },
     { allOf: [{ type: 'object', properties: { x: { type: 'integer', minimum: 2 } } }, { properties: { x: { type: 'integer', maximum: 1 } } }] },
