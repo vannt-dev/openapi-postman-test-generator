@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- OpenAPI 3.2 `in: querystring`: the parameter that describes the whole query string is now sent. The fields of its `application/x-www-form-urlencoded` form come from its first named example, else from its schema, and go into the request's query; the Hurl, Bruno, k6 and Postman v3 outputs carry them too. A query string of another media type is not sent, and a warning names the operation. Such a parameter used to be left out, so the request went without its query.
+- OpenAPI 3.2 examples: a named example with `dataValue` is used like one with `value`, for parameters and request bodies (with `--examples`, a body example with only a `dataValue` gets its own request). A `serializedValue` is sent as written for a query parameter (`limit=5`), a querystring, a header and a simple path parameter.
+
 ## 0.14.2 - 2026-12-16
 
 - Positive requests: a string with a `pattern` now gets a value that matches it, in request bodies and in parameters (OpenAPI 3 and Swagger 2.0). A body such as `{ "currency": "^[A-Z]{3}$" }` used to stop `generate` with "provide an explicit example", and a Swagger 2.0 parameter was sent with a value that did not match. When a pattern is beyond the generator (a look-ahead or a back-reference), a body is still written without that pattern and a Swagger 2.0 parameter is still sent, and a warning names the operation (and the parameter or form field) so an explicit example can be added. An OpenAPI 3 parameter with such a pattern still asks for an explicit example.
