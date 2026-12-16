@@ -211,6 +211,13 @@ the k6 script and both Postman formats send it as it is; Newman runs it like any
 `--safe` leaves out, besides `DELETE`, every such method except the ones that only read (`QUERY`, `SEARCH`,
 `PROPFIND`, `REPORT`): `COPY`, `MOVE`, `PURGE`, `UNLOCK` and the rest are counted as left out in safe mode.
 
+An `in: querystring` parameter (the whole query string as one value) is sent as the fields of its
+`application/x-www-form-urlencoded` form: from the first named example, else from the schema. A query string
+of another media type (`application/jsonpath`, ...) is not sent, and a warning names the operation. Named
+examples may give `dataValue` (the data, used like `value`) or `serializedValue` (the text as sent): a query
+parameter's `serializedValue` (`limit=5`), a querystring's (`q=red+shoes&page=2`) and a header's or simple
+path parameter's are sent as written.
+
 Swagger Parser, which reads and validates the other versions, has no schema for OpenAPI 3.2 yet: a 3.2
 document has its references resolved and is read, and a warning says it was not validated against a schema.
 

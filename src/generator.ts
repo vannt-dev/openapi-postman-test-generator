@@ -5,11 +5,14 @@ import { documentedStatus, exampleItemId, negativeItemId, operationItemId } from
 import { pathItemOperations } from './spec';
 import {
   AsyncOperation, CoverageOperation, CoverageReport, CoverageSkipReason,
-  Header, MediaType, NegativeScenario, OpenApiSpec, Operation, Parameter, PathItem, PostmanAuth,
+  ExampleObject, Header, MediaType, NegativeScenario, OpenApiSpec, Operation, Parameter, PathItem, PostmanAuth,
   PostmanBody, PostmanCollection, PostmanEnvironment, PostmanEvent, PostmanFormEntry,
   PostmanHeader, PostmanItem, PostmanQueryParam, PostmanUrl, PostmanVariable,
   Reference, RequestBody, Response, Schema, SecurityScheme, VariableMapping, WorkflowRequest,
 } from './types';
+
+/** The data of a named example: `dataValue` (OpenAPI 3.2), else `value`. */
+const exampleData = (example?: ExampleObject): unknown => example?.dataValue !== undefined ? example.dataValue : example?.value;
 
 // Postman script helper that resolves the small JSONPath subset used by mappings and extractions.
 const GET_PATH_LINES = [
@@ -357,10 +360,21 @@ export class OpenApiPostmanGenerator {
     const cookies: string[] = [];
     let rawPath = route;
     for (const parameter of params) {
-      const mappedVariable = this.mappedVariableFor(operationId, parameter.name);
+      const mappedVariable = parameter.in === 'querystring' ? undefined : this.mappedVariableFor(operationId, parameter.name);
+      const serialized = mappedVariable ? undefined : this.serializedExample(parameter);
       const example = mappedVariable ? `{{${mappedVariable}}}` : this.parameterExample(parameter, operationId);
-      const value = this.serializeParameter(parameter, example);
-      if (parameter.in === 'path') {
+      // a header or a simple path parameter is sent as its serializedValue; other styles carry their own prefix
+      const asSerialized = serialized !== undefined
+        && (parameter.in === 'header' || (parameter.in === 'path' && (!parameter.style || parameter.style === 'simple')));
+      const value = asSerialized ? serialized : this.serializeParameter(parameter, example);
+      if (parameter.in === 'querystring') {
+        query.push(...this.querystringEntries(parameter, operationId, serialized ?? example));
+      } else if (parameter.in === 'query' && serialized !== undefined) {
+        // a serializedValue is the text as sent, `name=` included
+        for (const [key, child] of new URLSearchParams(serialized)) {
+          query.push({ key, value: child, description: parameter.description, disabled: !parameter.required });
+        }
+      } else if (parameter.in === 'path') {
         const variableName = mappedVariable || parameter.name;
         this.addVariable(variableName, mappedVariable ? '' : value, parameter.description || `Path parameter: ${parameter.name}`);
         rawPath = rawPath.replace(`{${parameter.name}}`, `{{${variableName}}}`);
@@ -411,6 +425,39 @@ export class OpenApiPostmanGenerator {
   }
 
   /**
+   * The query entries of an OpenAPI 3.2 `in: querystring` parameter: the fields of its form, from a serialized
+   * text (`a=1&b=2`) or from an object. A query string of another media type is not sent, and a warning says so.
+   */
+  private querystringEntries(parameter: Parameter, operationId: string, example: unknown): PostmanQueryParam[] {
+    const type = parameter.content && Object.keys(parameter.content).length ? this.preferredContentType(parameter.content) : undefined;
+    if (!type?.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+      this.warn(`The querystring parameter of ${operationId} is ${type || 'without content'}; only `
+        + 'application/x-www-form-urlencoded is sent. Add the query to the request by hand.');
+      return [];
+    }
+    const entry = (key: string, value: unknown): PostmanQueryParam => ({
+      key,
+      value: value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value),
+      description: parameter.description,
+      disabled: !parameter.required,
+    });
+    if (typeof example === 'string') return [...new URLSearchParams(example)].map(([key, value]) => entry(key, value));
+    if (!example || typeof example !== 'object' || Array.isArray(example)) return [];
+    return Object.entries(example as Record<string, unknown>)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .flatMap(([key, value]) => (Array.isArray(value) ? value.map(child => entry(key, child)) : [entry(key, value)]));
+  }
+
+  /** The `serializedValue` of the first named example of a parameter, or of its media type. */
+  private serializedExample(p: Parameter): string | undefined {
+    const first = (examples?: Record<string, ExampleObject>): ExampleObject | undefined =>
+      examples && Object.values(examples)[0] ? this.resolve<ExampleObject>(Object.values(examples)[0]) : undefined;
+    const media = p.content && p.content[this.preferredContentType(p.content)];
+    const serialized = first(p.examples)?.serializedValue ?? first(media?.examples)?.serializedValue;
+    return typeof serialized === 'string' ? serialized : undefined;
+  }
+
+  /**
    * The named examples of a request body after the first, which is the one every collection sends;
    * those without an inline value (externalValue only) are left out.
    */
@@ -421,7 +468,10 @@ export class OpenApiPostmanGenerator {
     if (!media?.examples || media.example !== undefined) return [];
     return Object.entries(media.examples)
       .slice(1)
-      .map(([name, example]) => [name, this.resolve<{ value?: unknown; summary?: string }>(example)] as [string, { value?: unknown; summary?: string }])
+      .map(([name, example]) => {
+        const resolved = this.resolve<ExampleObject>(example);
+        return [name, { value: exampleData(resolved), summary: resolved.summary }] as [string, { value?: unknown; summary?: string }];
+      })
       .filter(([, example]) => example.value !== undefined);
   }
 
@@ -785,7 +835,7 @@ export class OpenApiPostmanGenerator {
 
   private parameterExample(p: Parameter, operationId: string): unknown {
     if (p.example !== undefined) return p.example;
-    const namedExample = p.examples && Object.values(p.examples)[0]?.value;
+    const namedExample = p.examples && exampleData(Object.values(p.examples)[0]);
     if (namedExample !== undefined) return namedExample;
     const media = p.content && p.content[this.preferredContentType(p.content)];
     if (media?.example !== undefined) return media.example;
@@ -1361,7 +1411,7 @@ export class OpenApiPostmanGenerator {
 
   private securitySchemes(): Record<string, SecurityScheme> { return this.spec.components?.securitySchemes || this.spec.securityDefinitions || {}; }
   private preferredContentType(content: Record<string, MediaType>): string { return Object.keys(content).find(k => k.includes('json')) || Object.keys(content)[0]; }
-  private firstNamedExample(media?: MediaType): unknown { const first = media?.examples && Object.values(media.examples)[0]; return first?.value; }
+  private firstNamedExample(media?: MediaType): unknown { return exampleData(media?.examples && Object.values(media.examples)[0]); }
   private addVariable(key: string, value: string, description?: string): void { if (!this.variables.has(key)) this.variables.set(key, { key, value, description, type: 'string' }); }
 
   private detectBaseUrl(): string {

@@ -48,7 +48,8 @@ export interface Operation {
 
 export interface Parameter {
   name: string;
-  in: 'query' | 'header' | 'path' | 'formData' | 'body' | 'cookie';
+  /** `querystring` (OpenAPI 3.2): the whole query string as one value, described by `content`. */
+  in: 'query' | 'querystring' | 'header' | 'path' | 'formData' | 'body' | 'cookie';
   description?: string;
   required?: boolean;
   schema?: Schema;
@@ -71,7 +72,7 @@ export interface Parameter {
   maxItems?: number;
   uniqueItems?: boolean;
   example?: unknown;
-  examples?: Record<string, { value?: unknown }>;
+  examples?: Record<string, ExampleObject>;
   style?: string;
   explode?: boolean;
   allowReserved?: boolean;
@@ -79,7 +80,13 @@ export interface Parameter {
 }
 
 export interface RequestBody { description?: string; required?: boolean; content: Record<string, MediaType> }
-export interface MediaType { schema?: Schema; example?: unknown; examples?: Record<string, { value?: unknown }> }
+/**
+ * A named example. OpenAPI 3.2 adds `dataValue`, the data before it is serialized, and `serializedValue`, the
+ * text as it is sent (for a query parameter with its `name=`); `value` is the older form of `dataValue`.
+ */
+export interface ExampleObject { value?: unknown; dataValue?: unknown; serializedValue?: string; summary?: string }
+
+export interface MediaType { schema?: Schema; example?: unknown; examples?: Record<string, ExampleObject> }
 
 export interface Schema {
   type?: string | string[];
