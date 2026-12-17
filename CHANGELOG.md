@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 - 2026-12-17
 
 - OpenAPI 3.2 `in: querystring`: the parameter that describes the whole query string is now sent. The fields of its `application/x-www-form-urlencoded` form come from its first named example, else from its schema, and go into the request's query; the Hurl, Bruno, k6 and Postman v3 outputs carry them too. A query string of another media type is not sent, and a warning names the operation. Such a parameter used to be left out, so the request went without its query.
 - OpenAPI 3.2 examples: a named example with `dataValue` is used like one with `value`, for parameters and request bodies (with `--examples`, a body example with only a `dataValue` gets its own request). A `serializedValue` is sent as written for a query parameter (`limit=5`), a querystring, a header and a simple path parameter.
